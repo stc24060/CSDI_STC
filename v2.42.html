@@ -1,0 +1,2717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Untangling Hong Kong's Gridlock — CSDI 2026 StoryMap</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --geo-navy: #0b3b49;
+      --geo-teal: #115e67;
+      --geo-emerald: #1b7f6e;
+      --geo-bg: #f4f7f6;
+      --geo-border: #d5e2e0;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", "PingFang SC", Roboto, sans-serif;
+      background-color: var(--geo-bg);
+      color: #162a30;
+      margin: 0;
+    }
+
+    /* Expanding Circle Strips Header Background */
+    .topo-header {
+      background-color: var(--geo-navy);
+      background-image:
+        radial-gradient(circle at 12% 30%, rgba(27, 127, 110, 0.38) 0%, transparent 48%),
+        repeating-radial-gradient(circle at 82% 40%, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 1.5px, transparent 1.5px, transparent 18px),
+        repeating-radial-gradient(circle at 18% 120%, rgba(94, 234, 212, 0.07) 0px, rgba(94, 234, 212, 0.07) 1px, transparent 1px, transparent 26px);
+    }
+
+    .map-pane {
+      height: 54vh;
+      min-height: 440px;
+      overflow: hidden;
+      background: #dce8e7;
+    }
+
+    @media (min-width: 1024px) {
+      .workspace-main {
+        height: calc(100vh - 104px);
+        min-height: 0;
+      }
+      .story-pane, .map-pane {
+        height: 100%;
+        min-height: 0;
+      }
+      /* Dock left and take 1/3 (33.33%) of the website page on initialization */
+      .story-pane {
+        width: 33.3333%;
+        min-width: 300px;
+        max-width: 75%;
+      }
+      .story-pane.is-floating {
+        position: fixed;
+        top: 116px;
+        left: 20px;
+        width: 470px;
+        height: 76vh;
+        min-width: 300px;
+        min-height: 300px;
+        max-width: 92vw;
+        max-height: calc(100vh - 128px);
+        z-index: 650;
+        border-radius: 14px;
+        border: 1px solid #99c2bd;
+        box-shadow: 0 20px 45px rgba(11, 59, 73, 0.28);
+        resize: both;
+        overflow: hidden;
+      }
+    }
+
+    @media (max-width: 1023px) {
+      .story-pane.is-floating {
+        position: fixed;
+        top: 108px;
+        left: 12px;
+        width: calc(100vw - 24px);
+        height: 62vh;
+        min-width: 280px;
+        min-height: 260px;
+        max-width: 96vw;
+        max-height: calc(100vh - 120px);
+        z-index: 650;
+        border-radius: 14px;
+        border: 1px solid #99c2bd;
+        box-shadow: 0 20px 45px rgba(11, 59, 73, 0.28);
+        resize: both;
+        overflow: hidden;
+      }
+    }
+
+    /* Slower, silkier transitions for Dock Left, Float Tab, and Hide/Show Description Page */
+    .story-pane {
+      transition:
+        width 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+        min-width 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+        top 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+        left 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+        border-radius 0.58s ease,
+        box-shadow 0.58s ease;
+    }
+    .story-pane.is-interacting {
+      transition: none !important;
+    }
+
+    /* Smooth animations for interactive chapter bars when docking left or floating */
+    #header-nav-bar,
+    #floating-nav-slot {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition:
+        grid-template-rows 0.62s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1),
+        padding 0.62s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.52s ease;
+    }
+    #header-nav-bar.nav-collapsed,
+    #floating-nav-slot.nav-collapsed {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+      border-color: transparent !important;
+      pointer-events: none;
+    }
+    .nav-slot-inner {
+      overflow: hidden;
+    }
+
+    @keyframes chapterNavTransferIn {
+      0% {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.985);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .chapter-nav-animate {
+      animation: chapterNavTransferIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Hidden state for description page */
+    .story-pane.is-hidden-docked {
+      width: 0px !important;
+      min-width: 0px !important;
+      border-right-width: 0px !important;
+      opacity: 0;
+      pointer-events: none;
+    }
+    @media (max-width: 1023px) {
+      .story-pane.is-hidden-docked {
+        height: 0px !important;
+        min-height: 0px !important;
+        width: 100% !important;
+      }
+    }
+    .story-pane.is-hidden-floating {
+      opacity: 0;
+      transform: translateY(-16px) scale(0.95);
+      pointer-events: none;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 440px;
+      background: #dce8e7;
+      z-index: 1;
+    }
+
+    /* 3. Smooth map container & map tile movement animation when docking left / resizing */
+    .map-pane.is-docking-anim #map .leaflet-map-pane {
+      transition: transform 0.68s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    .hotspot-marker {
+      position: relative;
+      width: 18px;
+      height: 18px;
+      transition: opacity 0.35s ease;
+    }
+    .hotspot-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #d9483b;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      position: absolute;
+      top: 2px;
+      left: 2px;
+    }
+    .hotspot-ring {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      border: 2px solid rgba(217, 72, 59, 0.6);
+      position: absolute;
+      top: -4px;
+      left: -4px;
+      animation: pulse-ring 2.2s infinite;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.75); opacity: 0.85; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    .station-marker {
+      width: 11px;
+      height: 11px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 3px solid #6d28d9;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.35s ease;
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 10px;
+      border: 1px solid #d5e2e0;
+      box-shadow: 0 8px 20px rgba(11, 59, 73, 0.18);
+    }
+    .leaflet-popup-content {
+      margin: 10px 12px;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", "PingFang SC", sans-serif;
+    }
+
+    /* Smooth animation when hiding or showing the CSDI map layers panel */
+    .layer-panel-wrap {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      transform-origin: top right;
+      transition:
+        grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.28s ease,
+        transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .layer-panel-wrap.is-collapsed {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+      pointer-events: none;
+    }
+    .layer-panel-inner {
+      overflow: hidden;
+    }
+
+    /* Smooth animation for top-right Language Selector dropdown */
+    .lang-menu-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.96);
+      transform-origin: top right;
+      pointer-events: none;
+      transition:
+        grid-template-rows 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.26s ease,
+        transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .lang-menu-wrap.is-open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .lang-menu-inner {
+      overflow: hidden;
+    }
+
+    @keyframes langContentFade {
+      0% {
+        opacity: 0.25;
+        transform: translateY(4px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .lang-switching {
+      animation: langContentFade 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Smooth SVG corridor/buffer transition */
+    .leaflet-overlay-pane svg path {
+      transition: stroke-opacity 0.35s ease, fill-opacity 0.35s ease, stroke-width 0.35s ease, opacity 0.35s ease;
+    }
+
+    /* Slide Down Answers & Credits */
+    .inquiry-answer-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+    }
+    .inquiry-answer-wrap.is-open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .inquiry-answer-inner {
+      overflow: hidden;
+    }
+    .inquiry-answer-content {
+      transform: translateY(-6px);
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .inquiry-answer-wrap.is-open .inquiry-answer-content {
+      transform: translateY(0);
+    }
+
+    /* Slide Up Sections */
+    @keyframes slideUpPart {
+      0% {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .slide-up-part {
+      opacity: 0;
+      animation: slideUpPart 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Clickable Map Location Links inside Narrative */
+    .loc-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      color: #0f525b;
+      font-weight: 700;
+      text-decoration: underline;
+      text-decoration-style: dashed;
+      text-decoration-color: #1b7f6e;
+      text-underline-offset: 3px;
+      background-color: rgba(20, 184, 166, 0.12);
+      padding: 0 4px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background-color 0.18s ease, color 0.18s ease;
+    }
+    .loc-link:hover {
+      background-color: #115e67;
+      color: #ffffff;
+      text-decoration-color: #ffffff;
+    }
+
+    /* Splitter Handle for Docked Left Description Pane */
+    .pane-resizer {
+      width: 7px;
+      cursor: col-resize;
+      background-color: #e4eeec;
+      border-right: 1px solid #d5e2e0;
+      transition: background-color 0.2s ease, width 0.55s ease, opacity 0.55s ease;
+      position: relative;
+      user-select: none;
+    }
+    .pane-resizer:hover,
+    .pane-resizer.is-dragging {
+      background-color: #1b7f6e;
+    }
+    .pane-resizer::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px;
+      height: 28px;
+      border-left: 1px solid #7fa39e;
+      border-right: 1px solid #7fa39e;
+    }
+    .pane-resizer:hover::after,
+    .pane-resizer.is-dragging::after {
+      border-color: #ffffff;
+    }
+
+    /* Hide horizontal scrollbar when using floating tab mode */
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- Clean Cartographic Header with Expanding Circle Strips -->
+  <header class="topo-header text-white border-b border-teal-900/60 shrink-0 slide-up-part relative z-[700]" style="animation-delay: 0.04s;">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 pt-3 pb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0">
+        <!-- 2. Removed "Awards" / "大獎" / "大奖" across all languages -->
+        <span id="ui-badge-award" class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-100 border border-emerald-300/30">
+          CSDI 2026 · Category 2
+        </span>
+        <h1 id="ui-main-title" class="text-xl sm:text-2xl lg:text-[26px] font-extrabold tracking-tight mt-1 leading-snug drop-shadow-sm">
+          Untangling Hong Kong's Gridlock: Congestion &amp; Strategic Transport Corridors
+        </h1>
+      </div>
+
+      <!-- Top-Right Language Choice Button (Traditional Chinese, Simplified Chinese, English) -->
+      <div class="flex items-center gap-3 shrink-0">
+        <div id="ui-subtitle-api" class="text-xs text-teal-200 hidden md:block">
+          LandsD Map API &amp; CSDI Open Spatial Data
+        </div>
+
+        <div class="relative" id="lang-dropdown-container">
+          <button id="btn-lang-toggle" type="button" aria-expanded="false" class="px-3 py-1.5 rounded-lg bg-[#082d38]/90 hover:bg-[#115e67] text-white text-xs font-semibold border border-teal-400/40 shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+            <span class="text-emerald-300">🌐</span>
+            <span id="current-lang-label">English</span>
+            <span id="lang-caret" class="text-[10px] transition-transform duration-300">▾</span>
+          </button>
+
+          <div id="lang-menu-wrap" class="lang-menu-wrap absolute right-0 mt-1.5 w-40 z-[800]">
+            <div class="lang-menu-inner">
+              <div class="bg-white/95 backdrop-blur rounded-xl shadow-xl border border-[#c8dad8] py-1 text-xs text-slate-800">
+                <button type="button" data-lang-choice="en" class="lang-option w-full text-left px-3 py-2 font-semibold hover:bg-teal-50 flex items-center justify-between transition">
+                  <span>English</span>
+                  <span class="lang-check text-emerald-600 font-bold">✓</span>
+                </button>
+                <button type="button" data-lang-choice="zh-HK" class="lang-option w-full text-left px-3 py-2 font-medium hover:bg-teal-50 flex items-center justify-between transition border-t border-slate-100">
+                  <span>繁體中文</span>
+                  <span class="lang-check text-emerald-600 font-bold hidden">✓</span>
+                </button>
+                <button type="button" data-lang-choice="zh-CN" class="lang-option w-full text-left px-3 py-2 font-medium hover:bg-teal-50 flex items-center justify-between transition border-t border-slate-100">
+                  <span>简体中文</span>
+                  <span class="lang-check text-emerald-600 font-bold hidden">✓</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clean Chapter Navigation Tabs (Docked Mode) -->
+    <nav id="header-nav-bar" class="bg-[#082d38]/90 border-t border-teal-800/60" aria-label="StoryMap Chapters">
+      <div class="nav-slot-inner">
+        <div id="chapter-nav" class="max-w-[1600px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Split-Screen StoryMap -->
+  <main id="workspace-main" class="workspace-main flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto overflow-hidden">
+
+    <!-- LEFT PANE: Resizable, Movable & Hideable Description Page (1/3 width on init) -->
+    <section id="story-pane" class="story-pane w-full bg-[#f4f7f6] border-r border-[#d5e2e0] flex flex-col overflow-hidden order-2 lg:order-1 slide-up-part" style="animation-delay: 0.12s;">
+      <!-- Top Panel Control Bar -->
+      <div id="story-drag-bar" class="px-3.5 py-1.5 bg-[#e8f0ef] border-b border-[#d5e2e0] flex items-center justify-between gap-2 shrink-0 select-none">
+        <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[#0b3b49] min-w-0">
+          <span id="drag-grip" class="hidden text-teal-700 font-bold tracking-tighter text-sm leading-none" title="Drag to move">⠿</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0 ml-auto">
+          <button id="btn-width-dec" type="button" title="Decrease panel width" class="px-1.5 py-0.5 rounded bg-white border border-[#c5d6d4] text-[11px] font-bold text-[#0b3b49] hover:bg-teal-50 transition">
+            −W
+          </button>
+          <button id="btn-width-inc" type="button" title="Increase panel width" class="px-1.5 py-0.5 rounded bg-white border border-[#c5d6d4] text-[11px] font-bold text-[#0b3b49] hover:bg-teal-50 transition">
+            +W
+          </button>
+          <button id="btn-float-toggle" type="button" title="Switch between docked left panel and floating tab window" class="px-2 py-0.5 rounded bg-[#115e67] text-white text-[11px] font-semibold hover:bg-[#0b3b49] transition">
+            Float ❐
+          </button>
+          <button id="btn-hide-story" type="button" title="Hide description page" class="px-2 py-0.5 rounded bg-white border border-[#c5d6d4] text-[#0b3b49] text-[11px] font-semibold hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition">
+            Hide ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Slot where interactive chapter tabs stick when floating -->
+      <div id="floating-nav-slot" class="nav-collapsed bg-[#082d38] px-2.5 py-1.5 border-b border-teal-800/70 shrink-0">
+        <div class="nav-slot-inner" id="floating-nav-inner"></div>
+      </div>
+
+      <!-- Slim Progress Bar -->
+      <div class="w-full h-1 bg-[#dce8e7] shrink-0">
+        <div id="progress-bar" class="h-full bg-[#1b7f6e] transition-all duration-300" style="width: 14.3%;"></div>
+      </div>
+
+      <div id="chapter-container" class="flex-1 overflow-y-auto p-4 sm:p-6">
+        <!-- Active chapter rendered cleanly by JS -->
+      </div>
+
+      <!-- Clean Prev / Next Footer -->
+      <div class="px-4 sm:px-6 py-3 bg-white border-t border-[#d5e2e0] flex items-center justify-between shrink-0 slide-up-part" style="animation-delay: 0.24s;">
+        <button id="btn-prev" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#f4f7f6] border border-[#c5d6d4] text-[#0b3b49] hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+          ← Previous
+        </button>
+        <span id="chapter-counter" class="text-xs font-semibold text-slate-500">1 / 7</span>
+        <button id="btn-next" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] disabled:opacity-40 disabled:cursor-not-allowed transition">
+          Next →
+        </button>
+      </div>
+    </section>
+
+    <!-- Draggable Width Resizer Handle (Desktop Docked Mode) -->
+    <div id="pane-resizer" class="pane-resizer hidden lg:block order-2 shrink-0" title="Drag horizontally to resize width"></div>
+
+    <!-- RIGHT PANE: Official CSDI Interactive Web Map -->
+    <section id="map-pane" class="map-pane flex-1 relative order-1 lg:order-3 slide-up-part" style="animation-delay: 0.18s;">
+      <div id="map" aria-label="CSDI Hong Kong Transport Web Map"></div>
+
+      <!-- Floating Restore Button shown when Description Page is hidden -->
+      <button id="btn-show-story" type="button" class="hidden absolute top-3 left-14 z-[400] px-3 py-1.5 rounded-lg bg-[#0b3b49]/95 text-white text-xs font-semibold shadow-md border border-teal-500/50 hover:bg-[#115e67] transition flex items-center gap-1.5">
+        <span id="ui-show-story-label">☰ Show Description</span>
+      </button>
+
+      <!-- Minimal Collapsible CSDI Layers Control with Smooth Animation -->
+      <div class="absolute top-3 right-3 z-[400] w-60 flex flex-col items-end slide-up-part" style="animation-delay: 0.28s;">
+        <button id="btn-layers" type="button" aria-expanded="true" class="px-3 py-1.5 rounded-lg bg-[#0b3b49]/95 text-white text-xs font-semibold shadow-md border border-teal-600/50 hover:bg-[#115e67] transition">
+          CSDI Layers ▾
+        </button>
+
+        <div id="layer-panel-wrap" class="layer-panel-wrap mt-1.5 w-full">
+          <div class="layer-panel-inner">
+            <div id="layer-panel" class="w-full bg-white/95 backdrop-blur rounded-xl shadow-lg border border-[#c8dad8] p-3 space-y-2.5 text-xs">
+              <div>
+                <div id="ui-layer-group-wms" class="text-[10px] font-bold uppercase tracking-wider text-teal-800 mb-1.5">CSDI Open Data (OGC WMS)</div>
+                <div class="space-y-1.5">
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input id="chk-wms-road" type="checkbox" checked class="mt-0.5 accent-[#115e67]" />
+                    <span id="ui-layer-road" class="leading-tight text-slate-800 font-medium">TD Road Network</span>
+                  </label>
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input id="chk-wms-pop" type="checkbox" checked class="mt-0.5 accent-[#115e67]" />
+                    <span id="ui-layer-pop" class="leading-tight text-slate-800 font-medium">District Population Density</span>
+                  </label>
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input id="chk-wms-ped" type="checkbox" class="mt-0.5 accent-[#115e67]" />
+                    <span id="ui-layer-ped" class="leading-tight text-slate-800 font-medium">TD Pedestrian Streets</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-slate-200">
+                <div id="ui-layer-group-story" class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">StoryMap Overlays</div>
+                <div class="space-y-1.5">
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input id="chk-corridors" type="checkbox" checked class="accent-[#1d6fa5]" />
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#d9483b] shrink-0"></span>
+                    <span id="ui-layer-corridors" class="text-slate-800 font-medium">Hotspots &amp; Corridors</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input id="chk-buffers" type="checkbox" checked class="accent-[#15803d]" />
+                    <span class="w-2.5 h-2.5 rounded-full border-2 border-[#15803d] bg-emerald-200 shrink-0"></span>
+                    <span id="ui-layer-buffers" class="text-slate-800 font-medium">500 m Buffers &amp; Wetland</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-slate-200 flex items-center gap-3 text-[10px] text-slate-600">
+                <span class="flex items-center gap-1"><span class="w-3 h-1 bg-[#1d6fa5] inline-block"></span><span id="ui-legend-road">Road/Tunnel</span></span>
+                <span class="flex items-center gap-1"><span class="w-3 border-t-2 border-dashed border-[#6d28d9] inline-block"></span><span id="ui-legend-rail">Rail</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Official Attribution Pill -->
+      <div id="ui-attribution" class="absolute bottom-7 left-3 z-[400] bg-white/95 text-slate-700 text-[10px] font-semibold px-2.5 py-1 rounded-md shadow border border-slate-300 pointer-events-none slide-up-part" style="animation-delay: 0.32s;">
+        Map from Lands Department · Open Data: CSDI Portal (HKSAR)
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. MULTI-LANGUAGE DICTIONARY (ENGLISH / 繁體中文 / 简体中文)
+    // =========================================================================
+    let currentLang = "en";
+
+    const UI_STRINGS = {
+      "en": {
+        pageTitle: "Untangling Hong Kong's Gridlock — CSDI 2026 StoryMap",
+        langName: "English",
+        awardBadge: "CSDI 2026 · Category 2",
+        mainTitle: "Untangling Hong Kong's Gridlock: Congestion & Strategic Transport Corridors",
+        subtitleApi: "LandsD Map API & CSDI Open Spatial Data",
+        floatBtn: "Float ❐",
+        dockBtn: "Dock Left ⇤",
+        hideBtn: "Hide ✕",
+        showStoryBtn: "☰ Show Description",
+        prevBtn: "← Previous",
+        nextBtn: "Next →",
+        layersOpenBtn: "CSDI Layers ▾",
+        layersClosedBtn: "CSDI Layers ▸",
+        layerGroupWms: "CSDI Open Data (OGC WMS)",
+        layerRoad: "TD Road Network",
+        layerPop: "District Population Density",
+        layerPed: "TD Pedestrian Streets",
+        layerGroupStory: "StoryMap Overlays",
+        layerCorridors: "Hotspots & Corridors",
+        layerBuffers: "500 m Buffers & Wetland",
+        legendRoad: "Road/Tunnel",
+        legendRail: "Rail",
+        attribution: "Map from Lands Department · Open Data: CSDI Portal (HKSAR)",
+        ansShow: "Answer",
+        ansHide: "Hide",
+        credShow: "Credits",
+        credHide: "Hide Credits"
+      },
+      "zh-HK": {
+        pageTitle: "疏通香港交通樽頸 — CSDI 2026 故事地圖",
+        langName: "繁體中文",
+        awardBadge: "CSDI 2026 · 組別二",
+        mainTitle: "疏通香港交通樽頸：擠塞熱點與策略性運輸走廊",
+        subtitleApi: "地政總署地圖 API 及空間數據共享平台 (CSDI) 開放數據",
+        floatBtn: "懸浮分頁 ❐",
+        dockBtn: "靠左停駐 ⇤",
+        hideBtn: "隱藏 ✕",
+        showStoryBtn: "☰ 顯示章節說明",
+        prevBtn: "← 上一章",
+        nextBtn: "下一章 →",
+        layersOpenBtn: "CSDI 圖層 ▾",
+        layersClosedBtn: "CSDI 圖層 ▸",
+        layerGroupWms: "CSDI 開放空間數據 (OGC WMS)",
+        layerRoad: "運輸署道路網絡",
+        layerPop: "各區人口密度",
+        layerPed: "運輸署行人專用街道",
+        layerGroupStory: "故事地圖疊加圖層",
+        layerCorridors: "擠塞熱點及策略走廊",
+        layerBuffers: "500米步行緩衝區及濕地",
+        legendRoad: "道路／隧道",
+        legendRail: "鐵路",
+        attribution: "地圖來源：地政總署 · 開放數據：香港特別行政區 CSDI 平台",
+        ansShow: "查看答案",
+        ansHide: "收起",
+        credShow: "鳴謝及資料來源",
+        credHide: "收起資料"
+      },
+      "zh-CN": {
+        pageTitle: "疏通香港交通瓶颈 — CSDI 2026 故事地图",
+        langName: "简体中文",
+        awardBadge: "CSDI 2026 · 组别二",
+        mainTitle: "疏通香港交通瓶颈：拥堵热点与战略性运输走廊",
+        subtitleApi: "地政总署地图 API 及空间数据共享平台 (CSDI) 开放数据",
+        floatBtn: "悬浮分页 ❐",
+        dockBtn: "靠左停靠 ⇤",
+        hideBtn: "隐藏 ✕",
+        showStoryBtn: "☰ 显示章节说明",
+        prevBtn: "← 上一章",
+        nextBtn: "下一章 →",
+        layersOpenBtn: "CSDI 图层 ▾",
+        layersClosedBtn: "CSDI 图层 ▸",
+        layerGroupWms: "CSDI 开放空间数据 (OGC WMS)",
+        layerRoad: "运输署道路网络",
+        layerPop: "各区人口密度",
+        layerPed: "运输署行人专用街道",
+        layerGroupStory: "故事地图叠加图层",
+        layerCorridors: "拥堵热点及战略走廊",
+        layerBuffers: "500米步行缓冲区及湿地",
+        legendRoad: "道路／隧道",
+        legendRail: "铁路",
+        attribution: "地图来源：地政总署 · 开放数据：香港特别行政区 CSDI 平台",
+        ansShow: "查看答案",
+        ansHide: "收起",
+        credShow: "鸣谢及数据来源",
+        credHide: "收起数据"
+      }
+    };
+
+    // =========================================================================
+    // 2. VERIFIED WGS84 COORDINATES & LOCALIZED MAP POPUP / FEATURE DATA
+    // =========================================================================
+    const COORDS = {
+      yauMaTei: [22.3129, 114.1707],
+      westKowloon: [22.3049, 114.1615],
+      kaiTak: [22.3304, 114.1994],
+      kwunTong: [22.3122, 114.2264],
+      tseungKwanO: [22.3075, 114.2600],
+      central: [22.2820, 114.1576],
+      sheungWan: [22.2862, 114.1518],
+      wanChai: [22.2773, 114.1728],
+      fortressHill: [22.2881, 114.1936],
+      hku: [22.2841, 114.1356],
+      kauYiChau: [22.2842, 114.0767],
+      sunnyBay: [22.3317, 114.0289],
+      tsingMaBridge: [22.3514, 114.0742],
+      tingKauBridge: [22.3642, 114.0800],
+      tuenMun: [22.3952, 113.9731],
+      taiLamTunnel: [22.3950, 114.0608],
+      tsuenWanWest: [22.3686, 114.1098],
+      tsuenWan: [22.3736, 114.1178],
+      hungShuiKiu: [22.4319, 113.9884],
+      tinShuiWai: [22.4481, 114.0047],
+      yuenLong: [22.4461, 114.0353],
+      kamSheungRoad: [22.4348, 114.0634],
+      auTau: [22.4573, 114.0533],
+      ngauTamMei: [22.4754, 114.0620],
+      sanTin: [22.4874, 114.0722],
+      kwuTung: [22.5075, 114.0996],
+      maiPoWetland: [22.4990, 114.0458],
+      shenzhenBay: [22.5039, 113.9447],
+      kowloonTong: [22.3370, 114.1762],
+      nathanRoad: [22.3168, 114.1702],
+      kowloonBay: [22.3235, 114.2141],
+      mongKok: [22.3193, 114.1694],
+      kennedyTown: [22.2812, 114.1286],
+      tsuenKingCircuit: [22.3772, 114.1095],
+      kwaiChung: [22.3635, 114.1310],
+      huanggang: [22.5175, 114.0736],
+      qianhai: [22.5280, 113.8980]
+    };
+
+    // 1. Localized map focus targets (English / 繁體中文 / 简体中文)
+    const MAP_TARGETS = {
+      yauMaTei: {
+        coord: COORDS.yauMaTei, zoom: 15,
+        en: { title: "Yau Ma Tei Bottleneck", desc: "Key Kowloon interchange & Central Kowloon Bypass western portal." },
+        "zh-HK": { title: "油麻地交通樽頸", desc: "九龍主要交匯處及中九龍繞道西面出入口。" },
+        "zh-CN": { title: "油麻地交通瓶颈", desc: "九龙主要交汇处及中九龙绕道西面出入口。" }
+      },
+      central: {
+        coord: COORDS.central, zoom: 15,
+        en: { title: "Central CBD", desc: "High-density financial core along Connaught Rd & Des Voeux Rd Central." },
+        "zh-HK": { title: "中環核心商業區", desc: "沿干諾道中及德輔道中的高密度金融商業核心。" },
+        "zh-CN": { title: "中环核心商业区", desc: "沿干诺道中及德辅道中的高密度金融商业核心。" }
+      },
+      tuenMunRoad: {
+        coord: COORDS.tuenMun, zoom: 14,
+        en: { title: "Tuen Mun Road (Route 9)", desc: "Steep coastal trunk corridor linking Northwest NT with Tsuen Wan." },
+        "zh-HK": { title: "屯門公路（9號幹線）", desc: "連接新界西北與荃灣的陡峭沿海主幹道。" },
+        "zh-CN": { title: "屯门公路（9号干线）", desc: "连接新界西北与荃湾的陡峭沿海主干道。" }
+      },
+      tsingMaBridge: {
+        coord: COORDS.tsingMaBridge, zoom: 14,
+        en: { title: "Tsing Ma Bridge", desc: "1,377 m suspension span carrying airport & cross-harbour highway/rail links." },
+        "zh-HK": { title: "青馬大橋", desc: "主跨距1,377米的懸索吊橋，承載往返機場及跨海公路／鐵路。" },
+        "zh-CN": { title: "青马大桥", desc: "主跨距1,377米的悬索吊桥，承载往返机场及跨海公路／铁路。" }
+      },
+      kamSheungRoad: {
+        coord: COORDS.kamSheungRoad, zoom: 15,
+        en: { title: "Kam Sheung Road Station", desc: "Future interchange hub for Tuen Ma Line, Northern Link & Central Rail Link." },
+        "zh-HK": { title: "錦上路站", desc: "屯馬線、北環線及中鐵線的未來大型鐵路轉乘樞紐。" },
+        "zh-CN": { title: "锦上路站", desc: "屯马线、北环线及中铁线的未来大型铁路换乘枢纽。" }
+      },
+      kowloonBay: {
+        coord: COORDS.kowloonBay, zoom: 15,
+        en: { title: "Kowloon Bay", desc: "Major East Kowloon commercial hub & Route 6 eastern portal zone." },
+        "zh-HK": { title: "九龍灣", desc: "東九龍主要商業區及6號幹線東面出入口所在。" },
+        "zh-CN": { title: "九龙湾", desc: "东九龙主要商业区及6号干线东面出入口所在。" }
+      },
+      mongKok: {
+        coord: COORDS.mongKok, zoom: 15,
+        en: { title: "Mong Kok", desc: "Dense urban road junction along Route 7 / Nathan Road." },
+        "zh-HK": { title: "旺角", desc: "沿7號幹線及彌敦道的繁忙市區道路交匯點。" },
+        "zh-CN": { title: "旺角", desc: "沿7号干线及弥敦道的繁忙市区道路交汇点。" }
+      },
+      nathanRoad: {
+        coord: COORDS.nathanRoad, zoom: 15,
+        en: { title: "Nathan Road", desc: "Kowloon's main north–south arterial street affected by bus & curbside friction." },
+        "zh-HK": { title: "彌敦道", desc: "九龍南北向主幹道，受頻密巴士站及路邊上落客影響。" },
+        "zh-CN": { title: "弥敦道", desc: "九龙南北向主干道，受频密公交站及路边上下客影响。" }
+      },
+      route6: {
+        coord: [22.315, 114.212], zoom: 13,
+        en: { title: "Route 6 Underground Corridor", desc: "Central Kowloon Bypass + Tseung Kwan O–Lam Tin Tunnel." },
+        "zh-HK": { title: "6號幹線地下走廊", desc: "連接中九龍繞道及將軍澳－藍田隧道。" },
+        "zh-CN": { title: "6号干线地下走廊", desc: "连接中九龙绕道及将军澳－蓝田隧道。" }
+      },
+      ckb: {
+        coord: [22.318, 114.188], zoom: 14,
+        en: { title: "Central Kowloon Bypass (CKB)", desc: "4.7 km tunnel linking Yau Ma Tei and Kai Tak / Kowloon Bay (HK$8 HKeToll)." },
+        "zh-HK": { title: "中九龍繞道", desc: "全長4.7公里隧道，連接油麻地與啟德／九龍灣（易通行收費 HK$8）。" },
+        "zh-CN": { title: "中九龙绕道", desc: "全长4.7公里隧道，连接油麻地与启德／九龙湾（易通行收费 HK$8）。" }
+      },
+      tkoTunnel: {
+        coord: [22.309, 114.243], zoom: 14,
+        en: { title: "Tseung Kwan O–Lam Tin Tunnel", desc: "Toll-free tunnel connecting Tseung Kwan O with East Kowloon & Route 6." },
+        "zh-HK": { title: "將軍澳－藍田隧道", desc: "連接將軍澳與東九龍及6號幹線的免費隧道。" },
+        "zh-CN": { title: "将军澳－蓝田隧道", desc: "连接将军澳与东九龙及6号干线的免费隧道。" }
+      },
+      tseungKwanO: {
+        coord: COORDS.tseungKwanO, zoom: 14,
+        en: { title: "Tseung Kwan O", desc: "Major eastern New Town served by Route 6 and MTR Tseung Kwan O Line." },
+        "zh-HK": { title: "將軍澳", desc: "由6號幹線及港鐵將軍澳線服務的東部大型新市鎮。" },
+        "zh-CN": { title: "将军澳", desc: "由6号干线及港铁将军澳线服务的东部大型新市镇。" }
+      },
+      cwb: {
+        coord: [22.284, 114.172], zoom: 14,
+        en: { title: "Central–Wan Chai Bypass (CWB)", desc: "4.5 km dual three-lane trunk road (3.7 km toll-free tunnel) along Victoria Harbour." },
+        "zh-HK": { title: "中環及灣仔繞道", desc: "沿維多利亞港興建的4.5公里雙程三線主幹道（含3.7公里免費隧道）。" },
+        "zh-CN": { title: "中环及湾仔绕道", desc: "沿维多利亚港兴建的4.5公里双向三车道主干道（含3.7公里免费隧道）。" }
+      },
+      taiLamTunnel: {
+        coord: COORDS.taiLamTunnel, zoom: 14,
+        en: { title: "Tai Lam Tunnel (Route 3)", desc: "3.8 km twin-tube tunnel with reformed time-varying tolls (from 31 May 2025)." },
+        "zh-HK": { title: "大欖隧道（3號幹線）", desc: "全長3.8公里雙管隧道，自2025年5月31日起實施分時段收費。" },
+        "zh-CN": { title: "大榄隧道（3号干线）", desc: "全长3.8公里双管隧道，自2025年5月31日起实施分时段收费。" }
+      },
+      route11: {
+        coord: [22.395, 114.010], zoom: 12,
+        en: { title: "Planned Route 11", desc: "Strategic north–south highway linking Yuen Long, Tuen Mun & North Lantau." },
+        "zh-HK": { title: "規劃中的11號幹線", desc: "連接元朗、屯門及北大嶼山的策略性南北向主幹道。" },
+        "zh-CN": { title: "规划中的11号干线", desc: "连接元朗、屯门及北大屿山的战略性南北向主干道。" }
+      },
+      yuenLong: {
+        coord: COORDS.yuenLong, zoom: 14,
+        en: { title: "Yuen Long", desc: "Northwest New Territories regional hub & northern terminus of Route 11." },
+        "zh-HK": { title: "元朗", desc: "新界西北區域中心及11號幹線北面起點。" },
+        "zh-CN": { title: "元朗", desc: "新界西北区域中心及11号干线北面起点。" }
+      },
+      northLantau: {
+        coord: COORDS.sunnyBay, zoom: 13,
+        en: { title: "North Lantau / Sunny Bay", desc: "Strategic interchange linking Lantau Link, Route 11 & Kau Yi Chau corridors." },
+        "zh-HK": { title: "北大嶼山／欣澳", desc: "連接青嶼幹線、11號幹線及交椅洲走廊的策略性交匯處。" },
+        "zh-CN": { title: "北大屿山／欣澳", desc: "连接青屿干线、11号干线及交椅洲走廊的战略性交汇处。" }
+      },
+      hkiHskRail: {
+        coord: [22.345, 114.035], zoom: 12,
+        en: { title: "HKI West–Hung Shui Kiu Rail Link (~30 km)", desc: "Proposed cross-harbour railway via Kau Yi Chau, Sunny Bay & Tuen Mun East." },
+        "zh-HK": { title: "港島西至洪水橋鐵路（約30公里）", desc: "擬建經交椅洲、欣澳及屯門東的跨海鐵路走廊。" },
+        "zh-CN": { title: "港岛西至洪水桥铁路（约30公里）", desc: "拟建经交椅洲、欣澳及屯门东的跨海铁路走廊。" }
+      },
+      hkiLantauLink: {
+        coord: [22.298, 114.080], zoom: 13,
+        en: { title: "HKI West–NE Lantau Link (~13 km)", desc: "Planned trunk road connecting Kennedy Town via Kau Yi Chau to North Lantau." },
+        "zh-HK": { title: "港島西至大嶼山東北連接路（約13公里）", desc: "規劃由堅尼地城經交椅洲連接北大嶼山的主幹道。" },
+        "zh-CN": { title: "港岛西至大屿山东北连接线（约13公里）", desc: "规划由坚尼地城经交椅洲连接北大屿山的主干道。" }
+      },
+      kauYiChau: {
+        coord: COORDS.kauYiChau, zoom: 13,
+        en: { title: "Kau Yi Chau", desc: "Planned western harbour transport hub bridging Hong Kong Island and Lantau." },
+        "zh-HK": { title: "交椅洲", desc: "規劃中連接香港島與大嶼山的西部海港交通樞紐。" },
+        "zh-CN": { title: "交椅洲", desc: "规划中连接香港岛与大屿山的西部海港交通枢纽。" }
+      },
+      kennedyTown: {
+        coord: COORDS.kennedyTown, zoom: 15,
+        en: { title: "Kennedy Town / HKU", desc: "Western Hong Kong Island portal for planned cross-harbour road and rail links." },
+        "zh-HK": { title: "堅尼地城／香港大學", desc: "規劃中西部跨海道路及鐵路連接線的港島西出入口。" },
+        "zh-CN": { title: "坚尼地城／香港大学", desc: "规划中西部跨海道路及铁路连接线的港岛西出入口。" }
+      },
+      hungShuiKiu: {
+        coord: COORDS.hungShuiKiu, zoom: 14,
+        en: { title: "Hung Shui Kiu", desc: "Northern Metropolis western hub connecting HKI Rail & HK–Shenzhen Western Rail." },
+        "zh-HK": { title: "洪水橋", desc: "北部都會區西部樞紐，連接港島西鐵路及港深西部鐵路。" },
+        "zh-CN": { title: "洪水桥", desc: "北部都会区西部枢纽，连接港岛西铁路及港深西部铁路。" }
+      },
+      hkSzRail: {
+        coord: [22.485, 113.965], zoom: 12,
+        en: { title: "HK–Shenzhen Western Rail Link (~18.1 km)", desc: "Cross-boundary rail linking Hung Shui Kiu to Qianhai via Shenzhen Bay (target 2035)." },
+        "zh-HK": { title: "港深西部鐵路（約18.1公里）", desc: "經深圳灣連接洪水橋至深圳前海的跨境鐵路（目標2035年）。" },
+        "zh-CN": { title: "港深西部铁路（约18.1公里）", desc: "经深圳湾连接洪水桥至深圳前海的跨境铁路（目标2035年）。" }
+      },
+      qianhai: {
+        coord: COORDS.qianhai, zoom: 13,
+        en: { title: "Qianhai (Shenzhen)", desc: "Shenzhen terminus of the HK–Shenzhen Western Rail Link with co-location clearance." },
+        "zh-HK": { title: "前海（深圳）", desc: "港深西部鐵路深圳終點站，並擬設「一地兩檢」口岸。" },
+        "zh-CN": { title: "前海（深圳）", desc: "港深西部铁路深圳终点站，并拟设“一地两检”口岸。" }
+      },
+      northernLink: {
+        coord: [22.470, 114.075], zoom: 13,
+        en: { title: "MTR Northern Link Main Line (10.7 km)", desc: "Connects Kam Sheung Road to Kwu Tung (~12-min ride, target 2034)." },
+        "zh-HK": { title: "港鐵北環線主線（10.7公里）", desc: "連接錦上路至古洞（車程約12分鐘，目標2034年）。" },
+        "zh-CN": { title: "港铁北环线主线（10.7公里）", desc: "连接锦上路至古洞（车程约12分钟，目标2034年）。" }
+      },
+      kwuTung: {
+        coord: COORDS.kwuTung, zoom: 15,
+        en: { title: "Kwu Tung Station", desc: "Eastern interchange connecting the Northern Link with the East Rail Line." },
+        "zh-HK": { title: "古洞站", desc: "連接北環線與東鐵線的東面大型轉乘站。" },
+        "zh-CN": { title: "古洞站", desc: "连接北环线与东铁线的东面大型换乘站。" }
+      },
+      auTau: {
+        coord: COORDS.auTau, zoom: 15,
+        en: { title: "Au Tau Station", desc: "Intermediate station on the Northern Link Main Line." },
+        "zh-HK": { title: "凹頭站", desc: "北環線主線中途站。" },
+        "zh-CN": { title: "凹头站", desc: "北环线主线中途站。" }
+      },
+      ngauTamMei: {
+        coord: COORDS.ngauTamMei, zoom: 15,
+        en: { title: "Ngau Tam Mei Station", desc: "Intermediate station serving central Yuen Long / Ngau Tam Mei development." },
+        "zh-HK": { title: "牛潭尾站", desc: "服務元朗中部及牛潭尾發展區的中途站。" },
+        "zh-CN": { title: "牛潭尾站", desc: "服务元朗中部及牛潭尾发展区的中途站。" }
+      },
+      sanTin: {
+        coord: COORDS.sanTin, zoom: 15,
+        en: { title: "San Tin Station & Technopole", desc: "Northern Link station adjacent to San Tin Technopole and Mai Po buffer zone." },
+        "zh-HK": { title: "新田站及新田科技城", desc: "毗鄰新田科技城及米埔濕地緩衝區的北環線車站。" },
+        "zh-CN": { title: "新田站及新田科技城", desc: "毗邻新田科技城及米埔湿地缓冲区的北环线车站。" }
+      },
+      huanggang: {
+        coord: COORDS.huanggang, zoom: 14,
+        en: { title: "Huanggang Port (Spur Line)", desc: "Cross-boundary terminus of the 6.2 km Northern Link Spur Line." },
+        "zh-HK": { title: "皇崗口岸（北環線支線）", desc: "全長6.2公里北環線支線的跨境終點站。" },
+        "zh-CN": { title: "皇岗口岸（北环线支线）", desc: "全长6.2公里北环线支线的跨境终点站。" }
+      },
+      crl: {
+        coord: [22.385, 114.120], zoom: 12,
+        en: { title: "Central Rail Link (CRL)", desc: "Proposed Kam Tin–Kowloon Tong rail tunnel relieving Tuen Ma & East Rail lines." },
+        "zh-HK": { title: "中鐵線（CRL）", desc: "擬建錦田至九龍塘鐵路隧道，紓緩屯馬線及東鐵線負荷。" },
+        "zh-CN": { title: "中铁线（CRL）", desc: "拟建锦田至九龙塘铁路隧道，缓解屯马线及东铁线负荷。" }
+      },
+      kowloonTong: {
+        coord: COORDS.kowloonTong, zoom: 15,
+        en: { title: "Kowloon Tong Interchange", desc: "Southern terminus of the Central Rail Link connecting East Rail & Kwun Tong lines." },
+        "zh-HK": { title: "九龍塘轉乘樞紐", desc: "中鐵線南面終點站，連接東鐵線及觀塘線。" },
+        "zh-CN": { title: "九龙塘换乘枢纽", desc: "中铁线南面终点站，连接东铁线及观塘线。" }
+      },
+      tsuenKingCircuit: {
+        coord: COORDS.tsuenKingCircuit, zoom: 15,
+        en: { title: "Tsuen King Circuit", desc: "Intermediate hillside station on the proposed Central Rail Link." },
+        "zh-HK": { title: "荃景圍", desc: "擬建中鐵線的半山中途站。" },
+        "zh-CN": { title: "荃景围", desc: "拟建中铁线的半山中途站。" }
+      },
+      tsuenWan: {
+        coord: COORDS.tsuenWan, zoom: 14,
+        en: { title: "Northeast Tsuen Wan", desc: "Hillside residential catchment served by the Central Rail Link." },
+        "zh-HK": { title: "東北荃灣", desc: "由擬建中鐵線服務的半山住宅區。" },
+        "zh-CN": { title: "东北荃湾", desc: "由拟建中铁线服务的半山住宅区。" }
+      },
+      kwaiChung: {
+        coord: COORDS.kwaiChung, zoom: 14,
+        en: { title: "Northeast Kwai Chung", desc: "High-density hillside estates served by the Central Rail Link." },
+        "zh-HK": { title: "東北葵涌", desc: "由擬建中鐵線服務的高密度半山屋苑區。" },
+        "zh-CN": { title: "东北葵涌", desc: "由拟建中铁线服务的高密度半山屋苑区。" }
+      },
+      tinShuiWai: {
+        coord: COORDS.tinShuiWai, zoom: 14,
+        en: { title: "Tin Shui Wai", desc: "Northwest NT new town relying on Light Rail & feeder connections." },
+        "zh-HK": { title: "天水圍", desc: "依賴輕鐵及接駁巴士連接的新界西北新市鎮。" },
+        "zh-CN": { title: "天水围", desc: "依赖轻轨及接驳巴士连接的新界西北新市镇。" }
+      },
+      maiPo: {
+        coord: COORDS.maiPoWetland, zoom: 13,
+        en: { title: "Mai Po / Inner Deep Bay Ramsar Wetland", desc: "Internationally important wetland requiring strict ecological conservation buffers." },
+        "zh-HK": { title: "米埔及內后海灣拉姆薩爾濕地", desc: "具國際重要性的濕地保育區，須嚴格遵守生態緩衝規定。" },
+        "zh-CN": { title: "米埔及内后海湾拉姆萨尔湿地", desc: "具国际重要性的湿地保育区，须严格遵守生态缓冲规定。" }
+      }
+    };
+
+    function locBtn(targetKey, label) {
+      return `<button type="button" class="loc-link" onclick="focusMapLocation('${targetKey}')" title="${label}">${label}</button>`;
+    }
+
+    // =========================================================================
+    // 3. MULTI-LANGUAGE CHAPTERS (EN / 繁體中文 / 简体中文)
+    // =========================================================================
+    const CHAPTERS = [
+      {
+        id: 0,
+        center: [22.355, 114.115],
+        zoom: 11,
+        focusKey: null,
+        layers: { road: true, pop: true, ped: false, buffers: false },
+        en: {
+          tab: "1. Intro",
+          badge: "Geographic Inquiry · Overview",
+          title: "Why Is Hong Kong So Congested During Peak Hours?",
+          layerInsight: "CSDI Map View: District Population Density + TD Road Network show how dense urban & NT districts share scarce road corridors.",
+          stats: [
+            { label: "Roads Land Use", value: "4.2%" },
+            { label: "Public Roads", value: "2,269 km" },
+            { label: "Licensed Vehicles", value: "813,000" }
+          ],
+          html: `
+            <p class="text-sm text-slate-700 leading-relaxed mb-4">
+              According to the Planning Department (2024/25), <strong>roads and transport facilities occupy only 4.2%</strong> of Hong Kong's total land area (47 km² of 1,119 km², excluding railways, airport, and port — all transport combined is 6.4%). Because road space is scarce for 813,000 licensed vehicles, severe peak-hour congestion forms along major corridors. We studied five key bottlenecks using official <strong>CSDI Portal</strong> layers and evaluated integrated <strong>railway and strategic road/tunnel</strong> solutions.
+            </p>
+            <div class="rounded-xl bg-teal-50/90 border border-teal-200 p-4 sm:p-5 text-slate-800 space-y-3.5 shadow-sm">
+              <div class="font-bold text-[#0b3b49] uppercase tracking-wide text-sm border-b border-teal-200/80 pb-1.5">
+                Geographic Inquiry Questions
+              </div>
+              <div class="space-y-3 text-sm sm:text-[15px] leading-relaxed">
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">1. Where does peak-hour congestion occur?</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-1', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      Answer
+                    </button>
+                  </div>
+                  <div id="inq-ans-1" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        Along five major transport bottlenecks: East–West Kowloon (${locBtn("yauMaTei", "Yau Ma Tei")}), ${locBtn("central", "Central CBD")}, ${locBtn("tuenMunRoad", "Tuen Mun Road")}, ${locBtn("tsingMaBridge", "Tsing Ma Bridge")}, and ${locBtn("kamSheungRoad", "Kam Sheung Road")}.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">2. Why does congestion concentrate there?</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-2', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      Answer
+                    </button>
+                  </div>
+                  <div id="inq-ans-2" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        A severe jobs–housing mismatch between New Territories new towns and urban job centres, steep terrain, and narrow legacy streets.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">3. What spatial pattern does it form?</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-3', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      Answer
+                    </button>
+                  </div>
+                  <div id="inq-ans-3" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        Tidal bottlenecks form wherever high-volume commuter flows funnel through single mountain passes, harbour bridges, or toll-free highways.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "1. 簡介",
+          badge: "地理探究 · 概覽",
+          title: "為何香港在繁忙時間如此擠塞？",
+          layerInsight: "CSDI 地圖視圖：各區人口密度 + 運輸署道路網絡，顯示高密度市區與新界新市鎮如何共用有限的道路走廊。",
+          stats: [
+            { label: "道路土地佔比", value: "4.2%" },
+            { label: "公共道路總長", value: "2,269 km" },
+            { label: "領牌車輛總數", value: "813,000" }
+          ],
+          html: `
+            <p class="text-sm text-slate-700 leading-relaxed mb-4">
+              根據規劃署（2024/25）數據，<strong>道路及運輸設施僅佔香港總土地面積 4.2%</strong>（1,119 平方公里中的 47 平方公里，未計鐵路、機場及港口；所有運輸用途合計佔 6.4%）。在有限的道路空間下需承載約 813,000 輛領牌車輛，主要走廊於繁忙時間出現嚴重擠塞。我們運用官方 <strong>CSDI 平台</strong>空間圖層分析五大交通樽頸，並評估<strong>鐵路與策略性道路／隧道</strong>的綜合紓緩方案。
+            </p>
+            <div class="rounded-xl bg-teal-50/90 border border-teal-200 p-4 sm:p-5 text-slate-800 space-y-3.5 shadow-sm">
+              <div class="font-bold text-[#0b3b49] uppercase tracking-wide text-sm border-b border-teal-200/80 pb-1.5">
+                地理探究問題
+              </div>
+              <div class="space-y-3 text-sm sm:text-[15px] leading-relaxed">
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">1. 繁忙時間交通擠塞主要發生在哪些地點？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-1', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-1" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        集中於五大主要交通樽頸：東西九龍（${locBtn("yauMaTei", "油麻地")}）、${locBtn("central", "中環核心商業區")}、${locBtn("tuenMunRoad", "屯門公路")}、${locBtn("tsingMaBridge", "青馬大橋")}，以及${locBtn("kamSheungRoad", "錦上路")}。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">2. 為何擠塞會高度集中於這些路段？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-2', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-2" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        新界新市鎮與市區就業中心之間存在嚴重的「職住失衡」，加上山勢陡峭及舊區街道狹窄所致。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">3. 這形成了怎樣的空間分布模式？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-3', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-3" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        當龐大的通勤車流被迫匯聚於單一山口、跨海大橋或免收費公路時，便形成明顯的「潮汐式樽頸」。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "1. 简介",
+          badge: "地理探究 · 概览",
+          title: "为何香港在高峰时段如此拥堵？",
+          layerInsight: "CSDI 地图视图：各区人口密度 + 运输署道路网络，显示高密度市区与新界新市镇如何共用有限的道路走廊。",
+          stats: [
+            { label: "道路土地占比", value: "4.2%" },
+            { label: "公共道路总长", value: "2,269 km" },
+            { label: "领牌车辆总数", value: "813,000" }
+          ],
+          html: `
+            <p class="text-sm text-slate-700 leading-relaxed mb-4">
+              根据规划署（2024/25）数据，<strong>道路及运输设施仅占香港总土地面积 4.2%</strong>（1,119 平方公里中的 47 平方公里，未计铁路、机场及港口；所有运输用途合计占 6.4%）。在有限的道路空间下需承载约 813,000 辆领牌车辆，主要走廊于高峰时段出现严重拥堵。我们运用官方 <strong>CSDI 平台</strong>空间图层分析五大交通瓶颈，并评估<strong>铁路与战略性道路／隧道</strong>的综合缓解方案。
+            </p>
+            <div class="rounded-xl bg-teal-50/90 border border-teal-200 p-4 sm:p-5 text-slate-800 space-y-3.5 shadow-sm">
+              <div class="font-bold text-[#0b3b49] uppercase tracking-wide text-sm border-b border-teal-200/80 pb-1.5">
+                地理探究问题
+              </div>
+              <div class="space-y-3 text-sm sm:text-[15px] leading-relaxed">
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">1. 高峰时段交通拥堵主要发生在哪些地点？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-1', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-1" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        集中于五大主要交通瓶颈：东西九龙（${locBtn("yauMaTei", "油麻地")}）、${locBtn("central", "中环核心商业区")}、${locBtn("tuenMunRoad", "屯门公路")}、${locBtn("tsingMaBridge", "青马大桥")}，以及${locBtn("kamSheungRoad", "锦上路")}。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">2. 为何拥堵会高度集中于这些路段？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-2', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-2" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        新界新市镇与市区就业中心之间存在严重的“职住失衡”，加上山势陡峭及旧区街道狭窄所致。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bg-white/80 rounded-lg p-3 border border-teal-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#0b3b49]">3. 这形成了怎样的空间分布模式？</span>
+                    <button type="button" onclick="toggleInquiryAnswer('inq-ans-3', this)" aria-expanded="false" class="shrink-0 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                      查看答案
+                    </button>
+                  </div>
+                  <div id="inq-ans-3" class="inquiry-answer-wrap">
+                    <div class="inquiry-answer-inner">
+                      <p class="inquiry-answer-content mt-2 pt-2 border-t border-teal-100 text-slate-700 text-sm">
+                        当庞大的通勤车流被迫汇聚于单一山口、跨海大桥或免费公路时，便形成明显的“潮汐式瓶颈”。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 1,
+        center: [22.316, 114.205],
+        zoom: 13,
+        focusKey: "route6",
+        layers: { road: true, pop: true, ped: false, buffers: false },
+        en: {
+          tab: "2. Kowloon",
+          badge: "East–West Kowloon · Route 7 → Route 6",
+          title: "Yau Ma Tei Bottleneck & Route 6 Bypass",
+          layerInsight: "CSDI Map View: TD Road Network + Population Density highlight dense Kowloon streets bypassed by underground Route 6.",
+          stats: [
+            { label: "TKO → YMT Time", value: "65 → 12 min" },
+            { label: "YMT → Kln Bay", value: "30 → 5 min" },
+            { label: "CKB Flat Toll", value: "HK$8" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">Key Problems</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Route 7 wear &amp; exits:</strong> Uneven pavements and heavy East–West demand caused peak-hour bottlenecks at ${locBtn("kowloonBay", "Kowloon Bay")} and ${locBtn("mongKok", "Mong Kok")} exits.</li>
+                  <li><strong>Surface street friction:</strong> Narrow streets like ${locBtn("nathanRoad", "Nathan Road")} are slowed by frequent bus stops, roadworks, and illegal parking.</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">Solutions &amp; Spatial Impact</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Route 7 resurfacing:</strong> Repaved worn stretches to improve road smoothness and safety.</li>
+                  <li><strong>${locBtn("route6", "Route 6 underground corridor")}:</strong> Combines the ${locBtn("ckb", "Central Kowloon Bypass")} (YMT Section opened Dec 2025; Kowloon Bay Section opens 6 Dec 2026; HK$8 HKeToll) and the toll-free ${locBtn("tkoTunnel", "Tseung Kwan O–Lam Tin Tunnel")}.</li>
+                  <li><strong>Time savings:</strong> Cuts ${locBtn("tseungKwanO", "Tseung Kwan O")}–${locBtn("yauMaTei", "Yau Ma Tei")} peak travel by over <strong>80%</strong> (65 min to ~12 min) and diverts ~20% of traffic off major Kowloon roads.</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "2. 九龍",
+          badge: "東西九龍 · 7號幹線 → 6號幹線",
+          title: "油麻地樽頸與6號幹線繞道",
+          layerInsight: "CSDI 地圖視圖：運輸署道路網絡 + 人口密度，顯示地底6號幹線如何繞過九龍高密度地面街道。",
+          stats: [
+            { label: "將軍澳 → 油麻地", value: "65 → 12 分鐘" },
+            { label: "油麻地 → 九龍灣", value: "30 → 5 分鐘" },
+            { label: "中九龍繞道收費", value: "HK$8" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要問題</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>7號幹線損耗及出口擠塞：</strong>路面老化及龐大東西向車流，令${locBtn("kowloonBay", "九龍灣")}及${locBtn("mongKok", "旺角")}出口於繁忙時間嚴重樽頸。</li>
+                  <li><strong>地面街道干擾：</strong>如${locBtn("nathanRoad", "彌敦道")}等主幹道受頻密巴士站、道路工程及違例泊車影響而車速緩慢。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">解決方案與空間效益</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>7號幹線重鋪路面：</strong>重鋪磨損路段以提升行車暢順度及安全。</li>
+                  <li><strong>${locBtn("route6", "6號幹線地下走廊")}：</strong>連接${locBtn("ckb", "中九龍繞道")}（油麻地段於2025年12月通車；九龍灣段於2026年12月6日通車；易通行劃一收費 HK$8）及免費的${locBtn("tkoTunnel", "將軍澳－藍田隧道")}。</li>
+                  <li><strong>大幅節省時間：</strong>將${locBtn("tseungKwanO", "將軍澳")}往返${locBtn("yauMaTei", "油麻地")}繁忙車程縮短逾 <strong>80%</strong>（由65分鐘減至約12分鐘），並分流九龍主要幹道約20%車流。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "2. 九龙",
+          badge: "东西九龙 · 7号干线 → 6号干线",
+          title: "油麻地瓶颈与6号干线绕道",
+          layerInsight: "CSDI 地图视图：运输署道路网络 + 人口密度，显示地下6号干线如何绕过九龙高密度地面街道。",
+          stats: [
+            { label: "将军澳 → 油麻地", value: "65 → 12 分钟" },
+            { label: "油麻地 → 九龙湾", value: "30 → 5 分钟" },
+            { label: "中九龙绕道收费", value: "HK$8" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要问题</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>7号干线损耗及出口拥堵：</strong>路面老化及庞大东西向车流，令${locBtn("kowloonBay", "九龙湾")}及${locBtn("mongKok", "旺角")}出口在高峰时段形成严重瓶颈。</li>
+                  <li><strong>地面街道干扰：</strong>如${locBtn("nathanRoad", "弥敦道")}等主干道受频密公交站、道路施工及违章停车影响而通行缓慢。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">解决方案与空间效益</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>7号干线重铺路面：</strong>重铺磨损路段以提升行车平顺度及安全性。</li>
+                  <li><strong>${locBtn("route6", "6号干线地下走廊")}：</strong>连接${locBtn("ckb", "中九龙绕道")}（油麻地段于2025年12月通车；九龙湾段于2026年12月6日通车；易通行统一收费 HK$8）及免费的${locBtn("tkoTunnel", "将军澳－蓝田隧道")}。</li>
+                  <li><strong>大幅节省时间：</strong>将${locBtn("tseungKwanO", "将军澳")}往返${locBtn("yauMaTei", "油麻地")}高峰车程缩短逾 <strong>80%</strong>（由65分钟减至约12分钟），并分流九龙主要干道约20%车流。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 2,
+        center: [22.283, 114.170],
+        zoom: 14,
+        focusKey: "cwb",
+        layers: { road: true, pop: false, ped: true, buffers: false },
+        en: {
+          tab: "3. Central",
+          badge: "Hong Kong Island CBD · Route 4",
+          title: "Central CBD Gridlock & Central–Wan Chai Bypass",
+          layerInsight: "CSDI Map View: TD Road Network + TD Pedestrian Streets (auto-enabled) show Central's tight grid alongside Walkability corridors.",
+          stats: [
+            { label: "Bypass Length", value: "4.5 km" },
+            { label: "Tunnel Section", value: "3.7 km" },
+            { label: "Tunnel Toll", value: "Toll-Free" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">Key Problems</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Tight legacy grid:</strong> Closely spaced junctions and overlapping bus routes clog Connaught Rd, Des Voeux Rd, and Queen's Rd ${locBtn("central", "Central")}.</li>
+                  <li><strong>Curbside friction:</strong> Illegal stopping and drop-offs slow traffic and worsen street-level air quality.</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">Solutions &amp; Spatial Impact</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("cwb", "Central–Wan Chai Bypass")} (opened Jan 2019):</strong> 4.5 km dual three-lane trunk road (3.7 km tunnel) moves east–west through-traffic underground.</li>
+                  <li><strong>Walkability &amp; smart controls:</strong> Expanded skyways/sidewalks (shown via CSDI Pedestrian Streets), dynamic traffic light sensors, and bus rationalization.</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "3. 中環",
+          badge: "港島核心商業區 · 4號幹線",
+          title: "中環商業區擠塞與中環及灣仔繞道",
+          layerInsight: "CSDI 地圖視圖：運輸署道路網絡 + 行人專用街道（已自動開啟），展示中環密集路網與步行走廊。",
+          stats: [
+            { label: "繞道總長度", value: "4.5 km" },
+            { label: "隧道段長度", value: "3.7 km" },
+            { label: "隧道收費", value: "免費通行" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要問題</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>舊區路網密集：</strong>路口距離短且巴士路線重疊，導致干諾道中、德輔道中及皇后大道${locBtn("central", "中環")}嚴重擠塞。</li>
+                  <li><strong>路邊上落客干擾：</strong>違例停車上落客減慢行車速度，並加劇路邊空氣污染。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">解決方案與空間效益</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("cwb", "中環及灣仔繞道")}（2019年1月通車）：</strong>全長4.5公里雙程三線主幹道（含3.7公里免費隧道），將東西向過境車流轉入地底。</li>
+                  <li><strong>步行友善與智能燈號：</strong>擴展行人天橋與步行街（見 CSDI 行人街道圖層）、動態交通燈感應器及重組巴士路線。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "3. 中环",
+          badge: "港岛核心商业区 · 4号干线",
+          title: "中环商业区拥堵与中环及湾仔绕道",
+          layerInsight: "CSDI 地图视图：运输署道路网络 + 行人专用街道（已自动开启），展示中环密集路网与步行走廊。",
+          stats: [
+            { label: "绕道总长度", value: "4.5 km" },
+            { label: "隧道段长度", value: "3.7 km" },
+            { label: "隧道收费", value: "免费通行" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要问题</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>旧区路网密集：</strong>路口间距短且公交线路重叠，导致干诺道中、德辅道中及皇后大道${locBtn("central", "中环")}严重拥堵。</li>
+                  <li><strong>路边上下客干扰：</strong>违章停车上下客减慢车速，并加剧路边空气污染。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">解决方案与空间效益</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("cwb", "中环及湾仔绕道")}（2019年1月通车）：</strong>全长4.5公里双向三车道主干道（含3.7公里免费隧道），将东西向过境车流转入地下。</li>
+                  <li><strong>步行友好与智能信号灯：</strong>扩展人行天桥与步行街（见 CSDI 行人街道图层）、动态交通灯传感器及优化公交线路。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 3,
+        center: [22.392, 114.035],
+        zoom: 12,
+        focusKey: "tuenmun",
+        layers: { road: true, pop: true, ped: false, buffers: false },
+        en: {
+          tab: "4. Tuen Mun",
+          badge: "Northwest NT · Route 9, Route 3 & Route 11",
+          title: "Tuen Mun Road Tidal Flow & Two-Pronged Relief",
+          layerInsight: "CSDI Map View: District Population Density + TD Road Network reveal dense NW NT towns funneling onto Route 9 and Route 3.",
+          stats: [
+            { label: "TLT Takeover", value: "31 May 2025" },
+            { label: "Private Car Toll", value: "$18–$45" },
+            { label: "Taxi / Commercial", value: "$28 / $43" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">Key Problems</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Tidal commuter mismatch:</strong> High-density NW NT residents commute southbound each morning and northbound each evening.</li>
+                  <li><strong>Toll-free overload &amp; terrain:</strong> Drivers favour toll-free ${locBtn("tuenMunRoad", "Tuen Mun Road (Route 9)")}, where steep coastal bends and slow uphill trucks easily trigger tailbacks.</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">Short- &amp; Long-Term Solutions</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("taiLamTunnel", "Tai Lam Tunnel")} toll reform (31 May 2025):</strong> Government took over the 3.8 km Route 3 tunnel and lowered tolls ($45 peak / $30 normal / $18 off-peak for cars; $28 taxis; $43 commercial) to divert vehicles off Tuen Mun Road.</li>
+                  <li><strong>${locBtn("route11", "Planned Route 11")}:</strong> New north–south tunnel and bridge highway linking ${locBtn("yuenLong", "Yuen Long")} to ${locBtn("northLantau", "North Lantau")} for Northern Metropolis growth and accident resilience.</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "4. 屯門",
+          badge: "新界西北 · 9號、3號及11號幹線",
+          title: "屯門公路潮汐車流與短中長期紓緩方案",
+          layerInsight: "CSDI 地圖視圖：各區人口密度 + 運輸署道路網絡，揭示新界西北高密度人口如何集中湧向9號及3號幹線。",
+          stats: [
+            { label: "大欖隧道接收", value: "2025年5月31日" },
+            { label: "私家車分時收費", value: "$18–$45" },
+            { label: "的士／商用車", value: "$28 / $43" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要問題</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>潮汐式通勤失衡：</strong>新界西北人口稠密，居民早上集中南行出市區、傍晚北行返家。</li>
+                  <li><strong>免費路段超負荷與地形限制：</strong>駕駛者傾向使用免費的${locBtn("tuenMunRoad", "屯門公路（9號幹線）")}，沿岸急彎及重型貨車上斜緩慢極易引發長龍。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">短中長期解決方案</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("taiLamTunnel", "大欖隧道")}收費改革（2025年5月31日）：</strong>政府收回3.8公里長的3號幹線隧道並下調收費（私家車繁忙 $45／一般 $30／非繁忙 $18；的士 $28；商用車 $43），有效分流屯門公路車流。</li>
+                  <li><strong>${locBtn("route11", "規劃中的11號幹線")}：</strong>興建連接${locBtn("yuenLong", "元朗")}至${locBtn("northLantau", "北大嶼山")}的南北向隧道及大橋幹線，支援北部都會區發展並增強事故應變韌性。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "4. 屯门",
+          badge: "新界西北 · 9号、3号及11号干线",
+          title: "屯门公路潮汐车流与短中长期缓解方案",
+          layerInsight: "CSDI 地图视图：各区人口密度 + 运输署道路网络，揭示新界西北高密度人口如何集中涌向9号及3号干线。",
+          stats: [
+            { label: "大榄隧道接收", value: "2025年5月31日" },
+            { label: "私家车分时收费", value: "$18–$45" },
+            { label: "出租车／商用车", value: "$28 / $43" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">主要问题</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>潮汐式通勤失衡：</strong>新界西北人口稠密，居民早上集中南行出市区、傍晚北行回家。</li>
+                  <li><strong>免费路段超负荷与地形限制：</strong>驾驶员倾向使用免费的${locBtn("tuenMunRoad", "屯门公路（9号干线）")}，沿岸急弯及重型货车上坡缓慢极易引发长龙。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-sky-50/80 border-l-4 border-[#1d6fa5] p-3">
+                <div class="text-xs font-bold uppercase text-[#155480] mb-1">短中长期解决方案</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("taiLamTunnel", "大榄隧道")}收费改革（2025年5月31日）：</strong>政府收回3.8公里长的3号干线隧道并下调收费（私家车高峰 $45／一般 $30／非高峰 $18；出租车 $28；商用车 $43），有效分流屯门公路车流。</li>
+                  <li><strong>${locBtn("route11", "规划中的11号干线")}：</strong>兴建连接${locBtn("yuenLong", "元朗")}至${locBtn("northLantau", "北大屿山")}的南北向隧道及大桥干线，支持北部都会区发展并增强事故应变韧性。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 4,
+        center: [22.320, 114.035],
+        zoom: 11,
+        focusKey: "tsingma",
+        layers: { road: true, pop: false, ped: false, buffers: false },
+        en: {
+          tab: "5. Airport",
+          badge: "Lantau & Western Harbour · Airport ↔ HKI",
+          title: "Relieving Tsing Ma Bridge & Cross-Harbour Links",
+          layerInsight: "CSDI Map View: TD Road Network shows single-corridor highway dependence on Tsing Ma Bridge vs. planned Kau Yi Chau links.",
+          stats: [
+            { label: "HKI–HSK Rail", value: "~30 km" },
+            { label: "HKI–Lantau Rd", value: "~13 km" },
+            { label: "HK–SZ West Rail", value: "~18.1 km" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">Problem &amp; Feasibility Check</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Single-bridge bottleneck:</strong> Peak airport and cross-harbour traffic concentrates onto ${locBtn("tsingMaBridge", "Tsing Ma Bridge")} (1,377 m main span).</li>
+                  <li><strong>Why lower bridge decks aren't feasible daily:</strong> The two sheltered single-lane lower carriageways are engineered for maintenance and emergency/high-wind diversions (all traffic diverted when hourly mean wind speed reaches ≥65 km/h), not routine peak flow.</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">Planned Strategic Blueprints</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("hkiHskRail", "HKI West–Hung Shui Kiu Rail Link (~30 km)")}:</strong> HK Island West → ${locBtn("kauYiChau", "Kau Yi Chau")} → ${locBtn("northLantau", "Sunny Bay")} → Tuen Mun East → ${locBtn("hungShuiKiu", "Hung Shui Kiu")} at commuter fares.</li>
+                  <li><strong>${locBtn("hkiLantauLink", "HKI West–NE Lantau Link (~13 km)")}:</strong> First direct trunk road from ${locBtn("kennedyTown", "Kennedy Town")} via ${locBtn("kauYiChau", "Kau Yi Chau")} to NW NT / ${locBtn("route11", "Route 11")} without passing Kowloon.</li>
+                  <li><strong>${locBtn("hkSzRail", "HK–Shenzhen Western Rail Link (~18.1 km, target 2035)")}:</strong> Links ${locBtn("hungShuiKiu", "Hung Shui Kiu")} to ${locBtn("qianhai", "Qianhai")} (7.3 km HK + 10.8 km SZ) with co-location clearance.</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "5. 機場通道",
+          badge: "大嶼山及西部海港 · 機場 ↔ 港島",
+          title: "紓緩青馬大橋與西部跨海連接路",
+          layerInsight: "CSDI 地圖視圖：運輸署道路網絡顯示目前高度依賴青馬大橋單一走廊，對比規劃中的交椅洲跨海連接。",
+          stats: [
+            { label: "港島西至洪水橋鐵路", value: "~30 km" },
+            { label: "港島西至大嶼山連接路", value: "~13 km" },
+            { label: "港深西部鐵路", value: "~18.1 km" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">問題與工程可行性分析</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>單一大橋樽頸：</strong>繁忙時間往返機場及跨海車流高度集中於${locBtn("tsingMaBridge", "青馬大橋")}（主跨距1,377米）。</li>
+                  <li><strong>為何下層車道不宜作日常分流：</strong>橋身下層兩條有蓋單線行車道專為維修及強風緊急改道而設（每小時平均風速達 ≥65 公里時所有車輛改行下層），並非為日常繁忙車流設計。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">規劃中的策略性藍圖</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("hkiHskRail", "港島西至洪水橋鐵路（約30公里）")}：</strong>由港島西經${locBtn("kauYiChau", "交椅洲")}、${locBtn("northLantau", "欣澳")}、屯門東直達${locBtn("hungShuiKiu", "洪水橋")}，提供本地通勤票價。</li>
+                  <li><strong>${locBtn("hkiLantauLink", "港島西至大嶼山東北連接路（約13公里）")}：</strong>首條由${locBtn("kennedyTown", "堅尼地城")}經${locBtn("kauYiChau", "交椅洲")}直通新界西北／${locBtn("route11", "11號幹線")}的主幹道，毋須繞經九龍。</li>
+                  <li><strong>${locBtn("hkSzRail", "港深西部鐵路（約18.1公里，目標2035年）")}：</strong>連接${locBtn("hungShuiKiu", "洪水橋")}至深圳${locBtn("qianhai", "前海")}（香港段7.3公里 + 深圳段10.8公里），並設「一地兩檢」。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "5. 机场通道",
+          badge: "大屿山及西部海港 · 机场 ↔ 港岛",
+          title: "缓解青马大桥与西部跨海连接线",
+          layerInsight: "CSDI 地图视图：运输署道路网络显示目前高度依赖青马大桥单一走廊，对比规划中的交椅洲跨海连接。",
+          stats: [
+            { label: "港岛西至洪水桥铁路", value: "~30 km" },
+            { label: "港岛西至大屿山连接线", value: "~13 km" },
+            { label: "港深西部铁路", value: "~18.1 km" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-red-50/70 border-l-4 border-[#d9483b] p-3">
+                <div class="text-xs font-bold uppercase text-[#b53328] mb-1">问题与工程可行性分析</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>单一大桥瓶颈：</strong>高峰时段往返机场及跨海车流高度集中于${locBtn("tsingMaBridge", "青马大桥")}（主跨距1,377米）。</li>
+                  <li><strong>为何下层车道不宜作日常分流：</strong>桥身下层两条有盖单向车道专为维修及强风紧急改道而设（每小时平均风速达 ≥65 公里时所有车辆改行下层），并非为日常高峰车流设计。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">规划中的战略性蓝图</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("hkiHskRail", "港岛西至洪水桥铁路（约30公里）")}：</strong>由港岛西经${locBtn("kauYiChau", "交椅洲")}、${locBtn("northLantau", "欣澳")}、屯门东直达${locBtn("hungShuiKiu", "洪水桥")}，提供本地通勤票价。</li>
+                  <li><strong>${locBtn("hkiLantauLink", "港岛西至大屿山东北连接线（约13公里）")}：</strong>首条由${locBtn("kennedyTown", "坚尼地城")}经${locBtn("kauYiChau", "交椅洲")}直通新界西北／${locBtn("route11", "11号干线")}的主干道，无需绕经九龙。</li>
+                  <li><strong>${locBtn("hkSzRail", "港深西部铁路（约18.1公里，目标2035年）")}：</strong>连接${locBtn("hungShuiKiu", "洪水桥")}至深圳${locBtn("qianhai", "前海")}（香港段7.3公里 + 深圳段10.8公里），并设“一地两检”。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 5,
+        center: [22.458, 114.058],
+        zoom: 12,
+        focusKey: "nol",
+        layers: { road: false, pop: true, ped: false, buffers: true },
+        en: {
+          tab: "6. North Link",
+          badge: "Northern Metropolis · Spatial Analysis",
+          title: "Northern Link, Central Rail Link & Limitations",
+          layerInsight: "CSDI Map View: District Population Density + 500 m Station Buffers & Mai Po Wetland reveal walking gaps and ecological proximity.",
+          stats: [
+            { label: "Northern Link", value: "10.7 km" },
+            { label: "Main Stations", value: "5 Stations" },
+            { label: "Walk Buffer", value: "500 m" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">Strategic Rail Solutions</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("northernLink", "Northern Link Main Line (10.7 km, target 2034)")}:</strong> Links ${locBtn("kamSheungRoad", "Kam Sheung Road")} and ${locBtn("kwuTung", "Kwu Tung")} (~12-min ride) with intermediate stations at ${locBtn("auTau", "Au Tau")}, ${locBtn("ngauTamMei", "Ngau Tam Mei")}, and ${locBtn("sanTin", "San Tin")}, plus a 6.2 km Spur Line to ${locBtn("huanggang", "Huanggang Port")}.</li>
+                  <li><strong>${locBtn("crl", "Central Rail Link (CRL)")}:</strong> Proposed Kam Tin–${locBtn("kowloonTong", "Kowloon Tong")} tunnel via ${locBtn("tsuenKingCircuit", "Tsuen King Circuit")}, ${locBtn("tsuenWan", "NE Tsuen Wan")}, and ${locBtn("kwaiChung", "NE Kwai Chung")}, serving hillside estates and relieving Tuen Ma &amp; East Rail lines.</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-emerald-50/80 border-l-4 border-[#15803d] p-3">
+                <div class="text-xs font-bold uppercase text-emerald-900 mb-1">Spatial Limitations (See Map Buffers)</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>500 m walking gaps:</strong> Wide station spacing leaves remote ${locBtn("yuenLong", "Yuen Long")} villages and ${locBtn("tinShuiWai", "Tin Shui Wai")} estates dependent on feeder buses and crowded Light Rail.</li>
+                  <li><strong>Interchange &amp; ecology:</strong> ${locBtn("kamSheungRoad", "Kam Sheung Road")} risks platform crowding before CRL opens; ${locBtn("sanTin", "San Tin")} works lie near the ${locBtn("maiPo", "Mai Po / Inner Deep Bay Ramsar Wetland")}, requiring strict conservation buffers and cost control.</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "6. 北環線",
+          badge: "北部都會區 · 空間分析",
+          title: "北環線、中鐵線與空間局限性評估",
+          layerInsight: "CSDI 地圖視圖：各區人口密度 + 500米車站步行緩衝區及米埔濕地，揭示步行覆蓋盲點與生態鄰近度。",
+          stats: [
+            { label: "北環線主線", value: "10.7 km" },
+            { label: "主線車站數", value: "5 個車站" },
+            { label: "步行緩衝區", value: "500 m" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">策略性鐵路方案</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("northernLink", "港鐵北環線主線（10.7公里，目標2034年）")}：</strong>連接${locBtn("kamSheungRoad", "錦上路")}與${locBtn("kwuTung", "古洞")}（車程約12分鐘），設${locBtn("auTau", "凹頭")}、${locBtn("ngauTamMei", "牛潭尾")}及${locBtn("sanTin", "新田")}三個中途站，並設6.2公里支線通往${locBtn("huanggang", "皇崗口岸")}。</li>
+                  <li><strong>${locBtn("crl", "中鐵線（CRL）")}：</strong>擬建錦田至${locBtn("kowloonTong", "九龍塘")}鐵路隧道，途經${locBtn("tsuenKingCircuit", "荃景圍")}、${locBtn("tsuenWan", "東北荃灣")}及${locBtn("kwaiChung", "東北葵涌")}，服務半山屋苑並紓緩屯馬線及東鐵線負荷。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-emerald-50/80 border-l-4 border-[#15803d] p-3">
+                <div class="text-xs font-bold uppercase text-emerald-900 mb-1">空間局限性（見地圖緩衝區）</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>500米步行覆蓋盲點：</strong>站距較闊令偏遠${locBtn("yuenLong", "元朗")}鄉郊及${locBtn("tinShuiWai", "天水圍")}屋苑仍需依賴接駁巴士及擠迫的輕鐵。</li>
+                  <li><strong>轉乘負荷與生態保育：</strong>在中鐵線通車前，${locBtn("kamSheungRoad", "錦上路")}站面臨月台擠迫風險；${locBtn("sanTin", "新田")}工程鄰近${locBtn("maiPo", "米埔及內后海灣拉姆薩爾濕地")}，必須嚴格遵守生態保育緩衝區及控制造價。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "6. 北环线",
+          badge: "北部都会区 · 空间分析",
+          title: "北环线、中铁线与空间局限性评估",
+          layerInsight: "CSDI 地图视图：各区人口密度 + 500米车站步行缓冲区及米埔湿地，揭示步行覆盖盲点与生态邻近度。",
+          stats: [
+            { label: "北环线主线", value: "10.7 km" },
+            { label: "主线车站数", value: "5 个车站" },
+            { label: "步行缓冲区", value: "500 m" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-indigo-50/80 border-l-4 border-[#6d28d9] p-3">
+                <div class="text-xs font-bold uppercase text-[#5b21b6] mb-1">战略性铁路方案</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>${locBtn("northernLink", "港铁北环线主线（10.7公里，目标2034年）")}：</strong>连接${locBtn("kamSheungRoad", "锦上路")}与${locBtn("kwuTung", "古洞")}（车程约12分钟），设${locBtn("auTau", "凹头")}、${locBtn("ngauTamMei", "牛潭尾")}及${locBtn("sanTin", "新田")}三个中途站，并设6.2公里支线通往${locBtn("huanggang", "皇岗口岸")}。</li>
+                  <li><strong>${locBtn("crl", "中铁线（CRL）")}：</strong>拟建锦田至${locBtn("kowloonTong", "九龙塘")}铁路隧道，途经${locBtn("tsuenKingCircuit", "荃景围")}、${locBtn("tsuenWan", "东北荃湾")}及${locBtn("kwaiChung", "东北葵涌")}，服务半山屋苑并缓解屯马线及东铁线负荷。</li>
+                </ul>
+              </div>
+              <div class="rounded-lg bg-emerald-50/80 border-l-4 border-[#15803d] p-3">
+                <div class="text-xs font-bold uppercase text-emerald-900 mb-1">空间局限性（见地图缓冲区）</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>500米步行覆盖盲点：</strong>站距较宽令偏远${locBtn("yuenLong", "元朗")}乡村及${locBtn("tinShuiWai", "天水围")}屋苑仍需依赖接驳巴士及拥挤的轻轨。</li>
+                  <li><strong>换乘负荷与生态保育：</strong>在中铁线通车前，${locBtn("kamSheungRoad", "锦上路")}站面临站台拥挤风险；${locBtn("sanTin", "新田")}工程邻近${locBtn("maiPo", "米埔及内后海湾拉姆萨尔湿地")}，必须严格遵守生态保育缓冲区及控制造价。</li>
+                </ul>
+              </div>
+            </div>
+          `
+        }
+      },
+      {
+        id: 6,
+        center: [22.355, 114.115],
+        zoom: 11,
+        focusKey: null,
+        layers: { road: true, pop: true, ped: false, buffers: true },
+        en: {
+          tab: "7. Summary",
+          badge: "Conclusion · CSDI Sources",
+          title: "Synthesis, Open Data Sources & Team AI Check",
+          layerInsight: "CSDI Map View: Full territory synthesis showing all 5 strategic corridors overlaid on CSDI Road Network & Population Density.",
+          stats: [
+            { label: "CSDI WMS Layers", value: "3 Live" },
+            { label: "Corridors Mapped", value: "5 Key" },
+            { label: "Strategy", value: "Road + Rail" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-white border border-[#d5e2e0] p-3.5">
+                <div class="text-xs font-bold uppercase text-[#0b3b49] mb-1.5">Conclusion</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>Spatial Pattern:</strong> Peak-hour gridlock forms where dense New Territories commuter flows converge on narrow mountain passes, harbour crossings, and legacy CBD streets.</li>
+                  <li><strong>Integrated Solution:</strong> Combining short-term toll and feeder management (${locBtn("taiLamTunnel", "Tai Lam Tunnel")}, smart signals) with underground road and rail corridors (${locBtn("route6", "Route 6")}, ${locBtn("cwb", "CWB")}, ${locBtn("route11", "Route 11")}, ${locBtn("northernLink", "Northern Link")}, ${locBtn("crl", "CRL")}) shortens commuting times while protecting walkability and wetlands.</li>
+                </ul>
+              </div>
+
+              <div class="rounded-xl bg-teal-50/75 border border-teal-200 p-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wide text-[#0b3b49]">Project Credits &amp; Data Sources</span>
+                  <button type="button" onclick="toggleInquiryAnswer('summary-credits-panel', this, 'Credits', 'Hide Credits')" aria-expanded="false" class="px-3 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                    Credits
+                  </button>
+                </div>
+                <div id="summary-credits-panel" class="inquiry-answer-wrap">
+                  <div class="inquiry-answer-inner">
+                    <div class="inquiry-answer-content mt-3 pt-3 border-t border-teal-200/80 space-y-2.5">
+                      <div class="rounded-lg bg-slate-50 border-2 border-dashed border-slate-300 p-3 text-xs text-slate-600">
+                        <div class="font-bold text-[#0b3b49] mb-1">AI Tool Usage &amp; Accuracy Check (Team Editable Section)</div>
+                        <p><strong>AI Tools Used:</strong> Gemini AI (text organization &amp; summary structuring).<br/>
+                        <strong>Verification Notes:</strong> <em>[To be completed by team before submission.]</em></p>
+                      </div>
+
+                      <div class="rounded-lg bg-white border border-teal-200 p-3 text-[11px] text-slate-700 space-y-1">
+                        <div class="font-bold text-[#0b3b49] uppercase">Verified Open-Source CSDI &amp; Gov. Sources</div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI" target="_blank" rel="noopener" class="text-teal-800 underline">LandsD Topographic &amp; Label Map APIs (mapapi.hkmapservice.gov.hk)</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1638949160594_2844/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS: Transport Dept. Road Network</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/censtatd_rcd_1635934215448_25451/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS: Census &amp; Statistics District Population Density</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1697081765097_37742/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS: Transport Dept. Pedestrian Streets</a></div>
+                        <div>• Planning Dept. (Land Utilization 2024/25), Transport Dept., CEDD, HyD &amp; MTR.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        "zh-HK": {
+          tab: "7. 總結",
+          badge: "總結 · CSDI 開放數據來源",
+          title: "綜合結論、開放數據來源與團隊 AI 核查",
+          layerInsight: "CSDI 地圖視圖：全港綜合分布圖，將五大策略性運輸走廊疊加於 CSDI 道路網絡及人口密度圖層之上。",
+          stats: [
+            { label: "CSDI WMS 圖層", value: "3 項即時" },
+            { label: "已繪製走廊", value: "5 條主幹" },
+            { label: "綜合策略", value: "路軌並行" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-white border border-[#d5e2e0] p-3.5">
+                <div class="text-xs font-bold uppercase text-[#0b3b49] mb-1.5">總結</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>空間分布規律：</strong>當高密度新界通勤車流匯聚於狹窄山口、跨海通道及舊區商業街道時，便形成繁忙時間嚴重樽頸。</li>
+                  <li><strong>綜合解決方案：</strong>結合短期隧道收費與接駁管理（${locBtn("taiLamTunnel", "大欖隧道")}、智能燈號）及地下道路與鐵路走廊（${locBtn("route6", "6號幹線")}、${locBtn("cwb", "中環及灣仔繞道")}、${locBtn("route11", "11號幹線")}、${locBtn("northernLink", "北環線")}、${locBtn("crl", "中鐵線")}），既可大幅縮短通勤時間，亦兼顧步行環境與濕地保育。</li>
+                </ul>
+              </div>
+
+              <div class="rounded-xl bg-teal-50/75 border border-teal-200 p-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wide text-[#0b3b49]">項目鳴謝及開放數據來源</span>
+                  <button type="button" onclick="toggleInquiryAnswer('summary-credits-panel', this, '鳴謝及資料來源', '收起資料')" aria-expanded="false" class="px-3 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                    鳴謝及資料來源
+                  </button>
+                </div>
+                <div id="summary-credits-panel" class="inquiry-answer-wrap">
+                  <div class="inquiry-answer-inner">
+                    <div class="inquiry-answer-content mt-3 pt-3 border-t border-teal-200/80 space-y-2.5">
+                      <div class="rounded-lg bg-slate-50 border-2 border-dashed border-slate-300 p-3 text-xs text-slate-600">
+                        <div class="font-bold text-[#0b3b49] mb-1">AI 工具使用及準確性核查（團隊可編輯欄目）</div>
+                        <p><strong>使用之 AI 工具：</strong>Gemini AI（文本整理及摘要結構編排）。<br/>
+                        <strong>核實備註：</strong><em>［由參賽團隊於提交前填寫。］</em></p>
+                      </div>
+
+                      <div class="rounded-lg bg-white border border-teal-200 p-3 text-[11px] text-slate-700 space-y-1">
+                        <div class="font-bold text-[#0b3b49] uppercase">已核實之 CSDI 及政府開放數據來源</div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI" target="_blank" rel="noopener" class="text-teal-800 underline">地政總署地形圖及地圖標籤 API (mapapi.hkmapservice.gov.hk)</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1638949160594_2844/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：運輸署道路網絡</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/censtatd_rcd_1635934215448_25451/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：政府統計處各區人口密度</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1697081765097_37742/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：運輸署行人專用街道</a></div>
+                        <div>• 規劃署（2024/25 土地用途分布）、運輸署、土木工程拓展署、路政署及港鐵公司。</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        "zh-CN": {
+          tab: "7. 总结",
+          badge: "总结 · CSDI 开放数据来源",
+          title: "综合结论、开放数据来源与团队 AI 核查",
+          layerInsight: "CSDI 地图视图：全港综合分布图，将五大战略性运输走廊叠加于 CSDI 道路网络及人口密度图层之上。",
+          stats: [
+            { label: "CSDI WMS 图层", value: "3 项实时" },
+            { label: "已绘制走廊", value: "5 条主干" },
+            { label: "综合策略", value: "路轨并行" }
+          ],
+          html: `
+            <div class="space-y-3 text-sm text-slate-700">
+              <div class="rounded-lg bg-white border border-[#d5e2e0] p-3.5">
+                <div class="text-xs font-bold uppercase text-[#0b3b49] mb-1.5">总结</div>
+                <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm">
+                  <li><strong>空间分布规律：</strong>当高密度新界通勤车流汇聚于狭窄山口、跨海通道及旧区商业街道时，便形成高峰时段严重瓶颈。</li>
+                  <li><strong>综合解决方案：</strong>结合短期隧道收费与接驳管理（${locBtn("taiLamTunnel", "大榄隧道")}、智能信号灯）及地下道路与铁路走廊（${locBtn("route6", "6号干线")}、${locBtn("cwb", "中环及湾仔绕道")}、${locBtn("route11", "11号干线")}、${locBtn("northernLink", "北环线")}、${locBtn("crl", "中铁线")}），既可大幅缩短通勤时间，亦兼顾步行环境与湿地保育。</li>
+                </ul>
+              </div>
+
+              <div class="rounded-xl bg-teal-50/75 border border-teal-200 p-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wide text-[#0b3b49]">项目鸣谢及开放数据来源</span>
+                  <button type="button" onclick="toggleInquiryAnswer('summary-credits-panel', this, '鸣谢及数据来源', '收起数据')" aria-expanded="false" class="px-3 py-1 rounded-md text-xs font-semibold bg-[#115e67] text-white hover:bg-[#0b3b49] transition cursor-pointer">
+                    鸣谢及数据来源
+                  </button>
+                </div>
+                <div id="summary-credits-panel" class="inquiry-answer-wrap">
+                  <div class="inquiry-answer-inner">
+                    <div class="inquiry-answer-content mt-3 pt-3 border-t border-teal-200/80 space-y-2.5">
+                      <div class="rounded-lg bg-slate-50 border-2 border-dashed border-slate-300 p-3 text-xs text-slate-600">
+                        <div class="font-bold text-[#0b3b49] mb-1">AI 工具使用及准确性核查（团队可编辑栏目）</div>
+                        <p><strong>使用之 AI 工具：</strong>Gemini AI（文本整理及摘要结构编排）。<br/>
+                        <strong>核实备注：</strong><em>［由参赛团队于提交前填写。］</em></p>
+                      </div>
+
+                      <div class="rounded-lg bg-white border border-teal-200 p-3 text-[11px] text-slate-700 space-y-1">
+                        <div class="font-bold text-[#0b3b49] uppercase">已核实之 CSDI 及政府开放数据来源</div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI" target="_blank" rel="noopener" class="text-teal-800 underline">地政总署地形图及地图标签 API (mapapi.hkmapservice.gov.hk)</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1638949160594_2844/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：运输署道路网络</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/censtatd_rcd_1635934215448_25451/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：政府统计处各区人口密度</a></div>
+                        <div>• <a href="https://portal.csdi.gov.hk/csdi-webpage/metadata/td_rcd_1697081765097_37742/html" target="_blank" rel="noopener" class="text-teal-800 underline">CSDI WMS：运输署行人专用街道</a></div>
+                        <div>• 规划署（2024/25 土地用途分布）、运输署、土木工程拓展署、路政署及港铁公司。</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 4. LEAFLET MAP WITH NEW LANDSD API DOMAIN (2D OFFICIAL CSDI WEB MAP)
+    // =========================================================================
+    const map = L.map("map", {
+      center: [22.355, 114.115],
+      zoom: 11,
+      minZoom: 10,
+      maxZoom: 18
+    });
+
+    // Official CSDI LandsD Topographic Basemap
+    L.tileLayer(
+      "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png",
+      { maxZoom: 20, attribution: "Map from Lands Department (CSDI)" }
+    ).addTo(map);
+
+    // Official CSDI LandsD Map Labels (switchable EN / TC / SC)
+    const labelPane = map.createPane("csdiLabels");
+    labelPane.style.zIndex = 360;
+    labelPane.style.pointerEvents = "none";
+
+    const LABEL_URLS = {
+      "en": "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/en/WGS84/{z}/{x}/{y}.png",
+      "zh-HK": "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png",
+      "zh-CN": "https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/sc/WGS84/{z}/{x}/{y}.png"
+    };
+
+    const csdiLabelLayer = L.tileLayer(LABEL_URLS.en, {
+      pane: "csdiLabels",
+      maxZoom: 20
+    }).addTo(map);
+
+    // Official CSDI Portal OGC WMS Layers
+    const wmsRoadNetwork = L.tileLayer.wms(
+      "https://portal.csdi.gov.hk/server/services/common/td_rcd_1638949160594_2844/MapServer/WMSServer",
+      { layers: "0", format: "image/png", transparent: true, version: "1.3.0", opacity: 0.55, attribution: "TD Road Network (CSDI)" }
+    );
+
+    const wmsPopDensity = L.tileLayer.wms(
+      "https://portal.csdi.gov.hk/server/services/common/censtatd_rcd_1635934215448_25451/MapServer/WMSServer",
+      { layers: "0", format: "image/png", transparent: true, version: "1.3.0", opacity: 0.42, attribution: "C&SD Population Density (CSDI)" }
+    );
+
+    const wmsPedestrianStreets = L.tileLayer.wms(
+      "https://portal.csdi.gov.hk/server/services/common/td_rcd_1697081765097_37742/MapServer/WMSServer",
+      { layers: "0", format: "image/png", transparent: true, version: "1.3.0", opacity: 0.85, attribution: "TD Pedestrian Streets (CSDI)" }
+    );
+
+    // =========================================================================
+    // 5. LOCALIZED HOTSPOTS, CORRIDORS & POINTS
+    // =========================================================================
+    const corridorGroup = L.layerGroup().addTo(map);
+    const bufferGroup = L.layerGroup();
+    const hotspotMarkers = {};
+    const stationPointItems = [];
+    const routeLines = [];
+
+    const HOTSPOTS = [
+      {
+        key: "route6", chapter: 1, coord: COORDS.yauMaTei,
+        en: { name: "Yau Ma Tei / Nathan Rd", note: "Route 6 cuts TKO–YMT travel from 65 min to ~12 min (HK$8 CKB toll)." },
+        "zh-HK": { name: "油麻地／彌敦道", note: "6號幹線將將軍澳往返油麻地車程由65分鐘縮短至約12分鐘（中九龍繞道收費 HK$8）。" },
+        "zh-CN": { name: "油麻地／弥敦道", note: "6号干线将将军澳往返油麻地车程由65分钟缩短至约12分钟（中九龙绕道收费 HK$8）。" }
+      },
+      {
+        key: "cwb", chapter: 2, coord: COORDS.central,
+        en: { name: "Central CBD", note: "4.5 km Central–Wan Chai Bypass (3.7 km toll-free tunnel) relieves surface streets." },
+        "zh-HK": { name: "中環核心商業區", note: "4.5公里中環及灣仔繞道（3.7公里免費隧道）有效紓緩地面街道擠塞。" },
+        "zh-CN": { name: "中环核心商业区", note: "4.5公里中环及湾仔绕道（3.7公里免费隧道）有效缓解地面街道拥堵。" }
+      },
+      {
+        key: "tuenmun", chapter: 3, coord: COORDS.tuenMun,
+        en: { name: "Tuen Mun Road (Route 9)", note: "Tai Lam Tunnel takeover (31 May 2025) + planned Route 11 ease tidal jams." },
+        "zh-HK": { name: "屯門公路（9號幹線）", note: "大欖隧道接收減費（2025年5月31日）及規劃中的11號幹線紓緩潮汐擠塞。" },
+        "zh-CN": { name: "屯门公路（9号干线）", note: "大榄隧道接收减费（2025年5月31日）及规划中的11号干线缓解潮汐拥堵。" }
+      },
+      {
+        key: "tsingma", chapter: 4, coord: COORDS.tsingMaBridge,
+        en: { name: "Tsing Ma Bridge", note: "Planned HKI–HSK Rail (~30 km) & HKI–NE Lantau Link (~13 km) provide alternatives." },
+        "zh-HK": { name: "青馬大橋", note: "規劃中的港島西至洪水橋鐵路（約30公里）及港島西至大嶼山連接路（約13公里）提供替代走廊。" },
+        "zh-CN": { name: "青马大桥", note: "规划中的港岛西至洪水桥铁路（约30公里）及港岛西至大屿山连接线（约13公里）提供替代走廊。" }
+      },
+      {
+        key: "nol", chapter: 5, coord: COORDS.kamSheungRoad,
+        en: { name: "Kam Sheung Road", note: "Northern Link (10.7 km, 5 stations) + Central Rail Link relieve Tuen Ma Line." },
+        "zh-HK": { name: "錦上路站", note: "北環線（10.7公里，5個車站）及中鐵線有效紓緩屯馬線負荷。" },
+        "zh-CN": { name: "锦上路站", note: "北环线（10.7公里，5个车站）及中铁线有效缓解屯马线负荷。" }
+      }
+    ];
+
+    function buildHotspotPopupHtml(h, lang) {
+      const item = h[lang] || h.en;
+      return `<div style="max-width:230px;"><div style="font-size:12.5px;font-weight:700;color:#0b3b49;margin-bottom:3px;">${item.name}</div><div style="font-size:11.5px;color:#334155;">${item.note}</div></div>`;
+    }
+
+    HOTSPOTS.forEach((h) => {
+      const icon = L.divIcon({
+        className: "",
+        html: '<div class="hotspot-marker"><div class="hotspot-ring"></div><div class="hotspot-dot"></div></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const m = L.marker(h.coord, { icon }).addTo(corridorGroup);
+      m.bindPopup(buildHotspotPopupHtml(h, currentLang));
+      m.on("click", () => {
+        if (activeChapter !== h.chapter) renderChapter(h.chapter);
+      });
+      hotspotMarkers[h.key] = { marker: m, data: h };
+    });
+
+    // Road / Tunnel Polylines
+    [
+      {
+        focusKey: "route6", coords: [COORDS.westKowloon, COORDS.yauMaTei, COORDS.kaiTak, COORDS.kwunTong, COORDS.tseungKwanO], dash: null,
+        en: "Route 6 (CKB + TKO–LT Tunnel)", "zh-HK": "6號幹線（中九龍繞道 + 將軍澳－藍田隧道）", "zh-CN": "6号干线（中九龙绕道 + 将军澳－蓝田隧道）"
+      },
+      {
+        focusKey: "cwb", coords: [COORDS.sheungWan, COORDS.central, COORDS.wanChai, COORDS.fortressHill], dash: null,
+        en: "Central–Wan Chai Bypass (4.5 km)", "zh-HK": "中環及灣仔繞道（4.5公里）", "zh-CN": "中环及湾仔绕道（4.5公里）"
+      },
+      {
+        focusKey: "tuenmun", coords: [COORDS.yuenLong, COORDS.taiLamTunnel, COORDS.tingKauBridge, COORDS.tsuenWanWest], dash: null,
+        en: "Route 3: Tai Lam Tunnel (3.8 km)", "zh-HK": "3號幹線：大欖隧道（3.8公里）", "zh-CN": "3号干线：大榄隧道（3.8公里）"
+      },
+      {
+        focusKey: "tuenmun", coords: [COORDS.yuenLong, COORDS.tuenMun, COORDS.sunnyBay], dash: "7, 6",
+        en: "Planned Route 11 (Yuen Long–North Lantau)", "zh-HK": "規劃中的11號幹線（元朗－北大嶼山）", "zh-CN": "规划中的11号干线（元朗－北大屿山）"
+      },
+      {
+        focusKey: "tsingma", coords: [COORDS.hku, COORDS.kauYiChau, COORDS.sunnyBay], dash: "7, 6",
+        en: "Planned HKI West–NE Lantau Link (~13 km)", "zh-HK": "規劃中的港島西至大嶼山東北連接路（約13公里）", "zh-CN": "规划中的港岛西至大屿山东北连接线（约13公里）"
+      }
+    ].forEach((r) => {
+      const line = L.polyline(r.coords, { color: "#1d6fa5", weight: 4, opacity: 0.9, dashArray: r.dash })
+        .bindPopup(`<strong>${r[currentLang]}</strong>`)
+        .addTo(corridorGroup);
+      routeLines.push({ focusKey: r.focusKey, line, labels: r });
+    });
+
+    // Rail Polylines
+    [
+      {
+        focusKey: "nol", coords: [COORDS.kamSheungRoad, COORDS.auTau, COORDS.ngauTamMei, COORDS.sanTin, COORDS.kwuTung],
+        en: "MTR Northern Link Main Line (10.7 km, target 2034)", "zh-HK": "港鐵北環線主線（10.7公里，目標2034年）", "zh-CN": "港铁北环线主线（10.7公里，目标2034年）"
+      },
+      {
+        focusKey: "nol", coords: [COORDS.kamSheungRoad, COORDS.tsuenWan, COORDS.kowloonTong],
+        en: "Central Rail Link (Kam Sheung Rd → Kowloon Tong)", "zh-HK": "中鐵線（錦上路 → 九龍塘）", "zh-CN": "中铁线（锦上路 → 九龙塘）"
+      },
+      {
+        focusKey: "tsingma", coords: [COORDS.hungShuiKiu, COORDS.tinShuiWai, COORDS.shenzhenBay],
+        en: "HK–Shenzhen Western Rail Link (~18.1 km, target 2035)", "zh-HK": "港深西部鐵路（約18.1公里，目標2035年）", "zh-CN": "港深西部铁路（约18.1公里，目标2035年）"
+      },
+      {
+        focusKey: "tsingma", coords: [COORDS.hku, COORDS.kauYiChau, COORDS.sunnyBay, COORDS.tuenMun, COORDS.hungShuiKiu],
+        en: "HKI West–Hung Shui Kiu Rail Link (~30 km)", "zh-HK": "港島西至洪水橋鐵路（約30公里）", "zh-CN": "港岛西至洪水桥铁路（约30公里）"
+      }
+    ].forEach((r) => {
+      const line = L.polyline(r.coords, { color: "#6d28d9", weight: 4, opacity: 0.9, dashArray: "9, 6" })
+        .bindPopup(`<strong>${r[currentLang]}</strong>`)
+        .addTo(corridorGroup);
+      routeLines.push({ focusKey: r.focusKey, line, labels: r });
+    });
+
+    // Northern Link 5 Stations + 500m Walking Buffers + Mai Po Wetland
+    const stationIcon = L.divIcon({ className: "", html: '<div class="station-marker"></div>', iconSize: [11, 11], iconAnchor: [5, 5] });
+    const STATIONS_DATA = [
+      { focusKey: "nol", coord: COORDS.kamSheungRoad, en: "Kam Sheung Road Station", "zh-HK": "錦上路站", "zh-CN": "锦上路站" },
+      { focusKey: "nol", coord: COORDS.auTau, en: "Au Tau Station", "zh-HK": "凹頭站", "zh-CN": "凹头站" },
+      { focusKey: "nol", coord: COORDS.ngauTamMei, en: "Ngau Tam Mei Station", "zh-HK": "牛潭尾站", "zh-CN": "牛潭尾站" },
+      { focusKey: "nol", coord: COORDS.sanTin, en: "San Tin Station", "zh-HK": "新田站", "zh-CN": "新田站" },
+      { focusKey: "nol", coord: COORDS.kwuTung, en: "Kwu Tung Station", "zh-HK": "古洞站", "zh-CN": "古洞站" }
+    ];
+
+    function buildStationPopupHtml(st, lang) {
+      const sub = lang === "zh-HK" ? "北環線（500米步行緩衝區）" : (lang === "zh-CN" ? "北环线（500米步行缓冲区）" : "Northern Link (500 m walk buffer)");
+      return `<strong>${st[lang]}</strong><br/>${sub}`;
+    }
+
+    STATIONS_DATA.forEach((st) => {
+      const stMarker = L.marker(st.coord, { icon: stationIcon })
+        .bindPopup(buildStationPopupHtml(st, currentLang))
+        .addTo(corridorGroup);
+      stationPointItems.push({ focusKey: st.focusKey, marker: stMarker, data: st });
+      L.circle(st.coord, { radius: 500, color: "#6d28d9", weight: 1.5, fillColor: "#8b5cf6", fillOpacity: 0.16 }).addTo(bufferGroup);
+    });
+
+    const MAI_PO_POPUP = {
+      en: "<strong>Mai Po Marshes &amp; Inner Deep Bay Ramsar Wetland</strong><br/>Sensitive ecological conservation zone near San Tin.",
+      "zh-HK": "<strong>米埔及內后海灣拉姆薩爾濕地</strong><br/>毗鄰新田的生態敏感保育區。",
+      "zh-CN": "<strong>米埔及内后海湾拉姆萨尔湿地</strong><br/>毗邻新田的生态敏感保育区。"
+    };
+
+    const maiPoCircle = L.circle(COORDS.maiPoWetland, { radius: 1800, color: "#15803d", weight: 2, dashArray: "5, 4", fillColor: "#22c55e", fillOpacity: 0.18 })
+      .bindPopup(MAI_PO_POPUP[currentLang])
+      .addTo(bufferGroup);
+
+    // 1. Update all map feature popups & active open popup when language changes
+    let activeFocusTargetKey = null;
+
+    function updateAllMapFeatureLanguages(lang) {
+      Object.values(hotspotMarkers).forEach(({ marker, data }) => {
+        marker.setPopupContent(buildHotspotPopupHtml(data, lang));
+      });
+      routeLines.forEach(({ line, labels }) => {
+        line.setPopupContent(`<strong>${labels[lang]}</strong>`);
+      });
+      stationPointItems.forEach(({ marker, data }) => {
+        marker.setPopupContent(buildStationPopupHtml(data, lang));
+      });
+      maiPoCircle.setPopupContent(MAI_PO_POPUP[lang]);
+
+      if (locationFocusPopup && map.hasLayer(locationFocusPopup) && activeFocusTargetKey && MAP_TARGETS[activeFocusTargetKey]) {
+        const locItem = MAP_TARGETS[activeFocusTargetKey][lang] || MAP_TARGETS[activeFocusTargetKey].en;
+        locationFocusPopup.setContent(
+          `<div style="font-size:12.5px;font-weight:700;color:#0b3b49;margin-bottom:3px;">${locItem.title}</div><div style="font-size:11.5px;color:#334155;">${locItem.desc}</div>`
+        );
+      }
+    }
+
+    // =========================================================================
+    // 6. CLICKABLE MAP FOCUS FOR LISTED LOCATIONS
+    // =========================================================================
+    let locationFocusPopup = null;
+    function focusMapLocation(targetKey) {
+      const target = MAP_TARGETS[targetKey];
+      if (!target) return;
+      activeFocusTargetKey = targetKey;
+      const locInfo = target[currentLang] || target.en;
+
+      if (targetKey === "maiPo" || targetKey === "tinShuiWai") {
+        syncLayer(bufferGroup, true, chkBuffers);
+      }
+
+      map.flyTo(target.coord, target.zoom, {
+        duration: 1.05,
+        easeLinearity: 0.25
+      });
+      setTimeout(() => {
+        if (locationFocusPopup) map.removeLayer(locationFocusPopup);
+        const latestInfo = target[currentLang] || target.en;
+        locationFocusPopup = L.popup({ maxWidth: 245 })
+          .setLatLng(target.coord)
+          .setContent(`<div style="font-size:12.5px;font-weight:700;color:#0b3b49;margin-bottom:3px;">${latestInfo.title}</div><div style="font-size:11.5px;color:#334155;">${latestInfo.desc}</div>`)
+          .openOn(map);
+      }, 600);
+    }
+
+    // =========================================================================
+    // 7. RESIZABLE, MOVABLE & HIDEABLE DESCRIPTION PAGE WITH SMOOTH ANIMATIONS
+    // =========================================================================
+    const workspaceMain = document.getElementById("workspace-main");
+    const storyPane = document.getElementById("story-pane");
+    const mapPane = document.getElementById("map-pane");
+    const paneResizer = document.getElementById("pane-resizer");
+    const storyDragBar = document.getElementById("story-drag-bar");
+    const dragGrip = document.getElementById("drag-grip");
+    const btnFloatToggle = document.getElementById("btn-float-toggle");
+    const btnHideStory = document.getElementById("btn-hide-story");
+    const btnShowStory = document.getElementById("btn-show-story");
+    const btnWidthDec = document.getElementById("btn-width-dec");
+    const btnWidthInc = document.getElementById("btn-width-inc");
+    const headerNavBar = document.getElementById("header-nav-bar");
+    const headerNavInner = headerNavBar.querySelector(".nav-slot-inner");
+    const floatingNavSlot = document.getElementById("floating-nav-slot");
+    const floatingNavInner = document.getElementById("floating-nav-inner");
+    const navEl = document.getElementById("chapter-nav");
+
+    let isFloating = false;
+    let isStoryHidden = false;
+    let dockedWidthPct = 33.3333;
+
+    // 3. Smooth map movement & viewport centering when docking left / resizing
+    function syncMapSizeSmoothly(durationMs = 740, withPanGlide = false) {
+      const start = performance.now();
+      if (withPanGlide) {
+        mapPane.classList.add("is-docking-anim");
+      }
+      function step(now) {
+        map.invalidateSize({ animate: withPanGlide, pan: withPanGlide });
+        if (now - start < durationMs) {
+          requestAnimationFrame(step);
+        } else if (withPanGlide) {
+          mapPane.classList.remove("is-docking-anim");
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function applyDockedWidth(pct) {
+      dockedWidthPct = Math.max(24, Math.min(72, pct));
+      if (!isFloating && !isStoryHidden && window.innerWidth >= 1024) {
+        storyPane.style.width = `${dockedWidthPct}%`;
+      }
+      syncMapSizeSmoothly(700, true);
+    }
+
+    // Horizontal splitter drag in docked desktop mode
+    let isResizingDocked = false;
+    paneResizer.addEventListener("mousedown", (e) => {
+      if (isFloating || isStoryHidden || window.innerWidth < 1024) return;
+      isResizingDocked = true;
+      storyPane.classList.add("is-interacting");
+      paneResizer.classList.add("is-dragging");
+      document.body.style.cursor = "col-resize";
+      e.preventDefault();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isResizingDocked) return;
+      const rect = workspaceMain.getBoundingClientRect();
+      const relX = e.clientX - rect.left;
+      const pct = (relX / rect.width) * 100;
+      dockedWidthPct = Math.max(24, Math.min(72, pct));
+      storyPane.style.width = `${dockedWidthPct}%`;
+      map.invalidateSize({ animate: false });
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (isResizingDocked) {
+        isResizingDocked = false;
+        storyPane.classList.remove("is-interacting");
+        paneResizer.classList.remove("is-dragging");
+        document.body.style.cursor = "";
+        map.invalidateSize();
+      }
+    });
+
+    // Quick width adjustment buttons (works in both docked & floating modes)
+    btnWidthDec.addEventListener("click", () => {
+      if (isFloating) {
+        const curW = storyPane.offsetWidth;
+        storyPane.style.width = `${Math.max(300, curW - 55)}px`;
+      } else {
+        applyDockedWidth(dockedWidthPct - 5);
+      }
+    });
+
+    btnWidthInc.addEventListener("click", () => {
+      if (isFloating) {
+        const curW = storyPane.offsetWidth;
+        storyPane.style.width = `${Math.min(window.innerWidth * 0.9, curW + 55)}px`;
+      } else {
+        applyDockedWidth(dockedWidthPct + 5);
+      }
+    });
+
+    // Helper to animate the interactive chapter tabs smoothly when transferring between header and floating tab
+    function transferChapterNav(toFloating) {
+      navEl.classList.remove("chapter-nav-animate");
+      void navEl.offsetWidth;
+      if (toFloating) {
+        floatingNavInner.appendChild(navEl);
+        navEl.className = "flex flex-wrap items-center gap-1 overflow-x-hidden no-scrollbar chapter-nav-animate";
+        floatingNavSlot.classList.remove("nav-collapsed");
+        headerNavBar.classList.add("nav-collapsed");
+      } else {
+        headerNavInner.appendChild(navEl);
+        navEl.className = "max-w-[1600px] mx-auto px-4 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto chapter-nav-animate";
+        floatingNavSlot.classList.add("nav-collapsed");
+        headerNavBar.classList.remove("nav-collapsed");
+      }
+    }
+
+    // Hide & Show Description Page with Smooth Animation
+    function setStoryVisibility(hidden) {
+      isStoryHidden = hidden;
+      const t = UI_STRINGS[currentLang];
+      if (hidden) {
+        if (isFloating) {
+          storyPane.classList.add("is-hidden-floating");
+          transferChapterNav(false);
+        } else {
+          storyPane.classList.add("is-hidden-docked");
+          paneResizer.classList.add("lg:hidden");
+        }
+        btnShowStory.classList.remove("hidden");
+      } else {
+        storyPane.classList.remove("is-hidden-docked", "is-hidden-floating");
+        btnShowStory.classList.add("hidden");
+        if (isFloating) {
+          transferChapterNav(true);
+        } else {
+          paneResizer.classList.remove("lg:hidden");
+          if (window.innerWidth >= 1024) {
+            storyPane.style.width = `${dockedWidthPct}%`;
+          }
+        }
+      }
+      btnFloatToggle.textContent = isFloating ? t.dockBtn : t.floatBtn;
+      syncMapSizeSmoothly(720, true);
+    }
+
+    btnHideStory.addEventListener("click", () => setStoryVisibility(true));
+    btnShowStory.addEventListener("click", () => setStoryVisibility(false));
+
+    // Smooth animation for Floating Tab & Docking Left + smooth map movement when docking left
+    btnFloatToggle.addEventListener("click", () => {
+      const currentRect = storyPane.getBoundingClientRect();
+      isFloating = !isFloating;
+      dragGrip.classList.toggle("hidden", !isFloating);
+      const t = UI_STRINGS[currentLang];
+
+      if (isFloating) {
+        storyPane.classList.add("is-interacting");
+        storyPane.classList.add("is-floating");
+        storyPane.style.left = `${Math.max(12, currentRect.left)}px`;
+        storyPane.style.top = `${Math.max(108, currentRect.top)}px`;
+        storyPane.style.width = `${Math.max(320, currentRect.width)}px`;
+        storyPane.style.height = `${Math.max(320, currentRect.height)}px`;
+        paneResizer.classList.add("lg:hidden");
+
+        transferChapterNav(true);
+
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            storyPane.classList.remove("is-interacting");
+            storyPane.style.width = window.innerWidth >= 1024 ? "470px" : `${window.innerWidth - 24}px`;
+            storyPane.style.height = window.innerWidth >= 1024 ? "76vh" : "62vh";
+            storyPane.style.left = window.innerWidth >= 1024 ? "20px" : "12px";
+            storyPane.style.top = "116px";
+          });
+        });
+
+        storyDragBar.style.cursor = "move";
+        btnFloatToggle.textContent = t.dockBtn;
+        syncMapSizeSmoothly(760, true);
+      } else {
+        const wsRect = workspaceMain.getBoundingClientRect();
+        const targetTop = wsRect.top;
+        const targetLeft = wsRect.left;
+        const targetW = window.innerWidth >= 1024
+          ? (wsRect.width * dockedWidthPct) / 100
+          : window.innerWidth;
+        const targetH = wsRect.height;
+
+        // Smoothly glide the floating panel back to the exact left docked geometry
+        storyPane.style.left = `${targetLeft}px`;
+        storyPane.style.top = `${targetTop}px`;
+        storyPane.style.width = `${targetW}px`;
+        storyPane.style.height = `${targetH}px`;
+        storyPane.style.borderRadius = "0px";
+        storyPane.style.boxShadow = "none";
+
+        // Smoothly animate the interactive chapters back to the header bar
+        transferChapterNav(false);
+
+        // 3. Smooth map movement (pan + resize glide) as the map adjusts to the docked left panel
+        const currentMapCenter = map.getCenter();
+        const currentMapZoom = map.getZoom();
+        mapPane.classList.add("is-docking-anim");
+
+        setTimeout(() => {
+          if (!isFloating) {
+            storyPane.classList.add("is-interacting");
+            storyPane.classList.remove("is-floating");
+            paneResizer.classList.remove("lg:hidden");
+            storyPane.style.left = "";
+            storyPane.style.top = "";
+            storyPane.style.height = "";
+            storyPane.style.borderRadius = "";
+            storyPane.style.boxShadow = "";
+            storyPane.style.width = window.innerWidth >= 1024 ? `${dockedWidthPct}%` : "";
+            map.invalidateSize({ animate: true, pan: true });
+            map.panTo(currentMapCenter, { animate: true, duration: 0.55, easeLinearity: 0.25 });
+            requestAnimationFrame(() => {
+              storyPane.classList.remove("is-interacting");
+              setTimeout(() => mapPane.classList.remove("is-docking-anim"), 580);
+            });
+          }
+        }, 680);
+
+        storyDragBar.style.cursor = "default";
+        btnFloatToggle.textContent = t.floatBtn;
+        syncMapSizeSmoothly(760, true);
+      }
+    });
+
+    // Drag-to-move when floating
+    let isDraggingTab = false;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+
+    storyDragBar.addEventListener("mousedown", (e) => {
+      if (!isFloating || e.target.closest("button")) return;
+      isDraggingTab = true;
+      storyPane.classList.add("is-interacting");
+      const rect = storyPane.getBoundingClientRect();
+      dragOffsetX = e.clientX - rect.left;
+      dragOffsetY = e.clientY - rect.top;
+      e.preventDefault();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDraggingTab || !isFloating) return;
+      const maxX = window.innerWidth - storyPane.offsetWidth;
+      const maxY = window.innerHeight - storyPane.offsetHeight;
+      const nextX = Math.max(0, Math.min(maxX, e.clientX - dragOffsetX));
+      const nextY = Math.max(0, Math.min(maxY, e.clientY - dragOffsetY));
+      storyPane.style.left = `${nextX}px`;
+      storyPane.style.top = `${nextY}px`;
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (isDraggingTab) {
+        isDraggingTab = false;
+        storyPane.classList.remove("is-interacting");
+      }
+    });
+
+    // =========================================================================
+    // 8. TOP-RIGHT LANGUAGE SWITCHER WITH SMOOTH ANIMATION
+    // =========================================================================
+    const btnLangToggle = document.getElementById("btn-lang-toggle");
+    const langMenuWrap = document.getElementById("lang-menu-wrap");
+    const langCaret = document.getElementById("lang-caret");
+    const currentLangLabel = document.getElementById("current-lang-label");
+    let isLangMenuOpen = false;
+
+    function toggleLangMenu(forceState) {
+      isLangMenuOpen = typeof forceState === "boolean" ? forceState : !isLangMenuOpen;
+      langMenuWrap.classList.toggle("is-open", isLangMenuOpen);
+      btnLangToggle.setAttribute("aria-expanded", String(isLangMenuOpen));
+      langCaret.style.transform = isLangMenuOpen ? "rotate(180deg)" : "rotate(0deg)";
+    }
+
+    btnLangToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleLangMenu();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (isLangMenuOpen && !document.getElementById("lang-dropdown-container").contains(e.target)) {
+        toggleLangMenu(false);
+      }
+    });
+
+    function applyLanguage(langCode) {
+      if (!UI_STRINGS[langCode]) return;
+      currentLang = langCode;
+      document.documentElement.lang = langCode;
+      const t = UI_STRINGS[langCode];
+      document.title = t.pageTitle;
+
+      // Update dropdown active checkmark & button text
+      currentLangLabel.textContent = t.langName;
+      document.querySelectorAll(".lang-option").forEach((opt) => {
+        const isSelected = opt.dataset.langChoice === langCode;
+        opt.classList.toggle("font-semibold", isSelected);
+        opt.classList.toggle("text-[#0b3b49]", isSelected);
+        opt.querySelector(".lang-check").classList.toggle("hidden", !isSelected);
+      });
+
+      // Update static UI strings with smooth fade
+      const animTargets = [
+        document.getElementById("ui-badge-award"),
+        document.getElementById("ui-main-title"),
+        document.getElementById("ui-subtitle-api"),
+        document.getElementById("layer-panel"),
+        document.getElementById("ui-attribution")
+      ];
+      animTargets.forEach((el) => {
+        if (!el) return;
+        el.classList.remove("lang-switching");
+        void el.offsetWidth;
+        el.classList.add("lang-switching");
+      });
+
+      document.getElementById("ui-badge-award").textContent = t.awardBadge;
+      document.getElementById("ui-main-title").textContent = t.mainTitle;
+      document.getElementById("ui-subtitle-api").textContent = t.subtitleApi;
+      btnFloatToggle.textContent = isFloating ? t.dockBtn : t.floatBtn;
+      btnHideStory.textContent = t.hideBtn;
+      document.getElementById("ui-show-story-label").textContent = t.showStoryBtn;
+      document.getElementById("btn-prev").textContent = t.prevBtn;
+      document.getElementById("btn-next").textContent = t.nextBtn;
+      btnLayers.textContent = layersOpen ? t.layersOpenBtn : t.layersClosedBtn;
+      document.getElementById("ui-layer-group-wms").textContent = t.layerGroupWms;
+      document.getElementById("ui-layer-road").textContent = t.layerRoad;
+      document.getElementById("ui-layer-pop").textContent = t.layerPop;
+      document.getElementById("ui-layer-ped").textContent = t.layerPed;
+      document.getElementById("ui-layer-group-story").textContent = t.layerGroupStory;
+      document.getElementById("ui-layer-corridors").textContent = t.layerCorridors;
+      document.getElementById("ui-layer-buffers").textContent = t.layerBuffers;
+      document.getElementById("ui-legend-road").textContent = t.legendRoad;
+      document.getElementById("ui-legend-rail").textContent = t.legendRail;
+      document.getElementById("ui-attribution").textContent = t.attribution;
+
+      // Update CSDI map label language tiles & all interactive map feature popups
+      if (LABEL_URLS[langCode]) {
+        csdiLabelLayer.setUrl(LABEL_URLS[langCode]);
+      }
+      updateAllMapFeatureLanguages(langCode);
+
+      // Update chapter tabs & re-render current chapter content smoothly
+      CHAPTERS.forEach((ch) => {
+        const btn = navEl.querySelector(`[data-ch="${ch.id}"]`);
+        if (btn) btn.textContent = ch[langCode].tab;
+      });
+      renderChapter(activeChapter, true);
+    }
+
+    document.querySelectorAll(".lang-option").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        applyLanguage(opt.dataset.langChoice);
+        toggleLangMenu(false);
+      });
+    });
+
+    // =========================================================================
+    // 9. CHAPTER NAVIGATION, COUNT-UP ANIMATION & SMOOTH CSDI LAYER TOGGLES
+    // =========================================================================
+    let activeChapter = 0;
+    const containerEl = document.getElementById("chapter-container");
+    const chkRoad = document.getElementById("chk-wms-road");
+    const chkPop = document.getElementById("chk-wms-pop");
+    const chkPed = document.getElementById("chk-wms-ped");
+    const chkCorridors = document.getElementById("chk-corridors");
+    const chkBuffers = document.getElementById("chk-buffers");
+
+    // Slide-down / slide-up toggle for Geographic Inquiry Answers & Summary Credits
+    function toggleInquiryAnswer(answerId, btn, customClosed, customOpen) {
+      const answerEl = document.getElementById(answerId);
+      if (!answerEl) return;
+      const t = UI_STRINGS[currentLang];
+      const closedLabel = customClosed || t.ansShow;
+      const openLabel = customOpen || t.ansHide;
+      const isOpening = !answerEl.classList.contains("is-open");
+      answerEl.classList.toggle("is-open", isOpening);
+      btn.setAttribute("aria-expanded", String(isOpening));
+      btn.textContent = isOpening ? openLabel : closedLabel;
+    }
+
+    // Count-up animation from 0 for every number-included stat value
+    function animateStatValues(rootEl) {
+      const statEls = rootEl.querySelectorAll(".stat-countup");
+      statEls.forEach((el) => {
+        const finalStr = el.dataset.final || "";
+        const tokenRegex = /\b\d[\d,]*(?:\.\d+)?\b/g;
+        const tokens = [];
+        let lastIdx = 0;
+        let match;
+
+        while ((match = tokenRegex.exec(finalStr)) !== null) {
+          const raw = match[0];
+          const numVal = parseFloat(raw.replace(/,/g, ""));
+          const isYear = !raw.includes(",") && !raw.includes(".") && numVal >= 1900 && numVal <= 2099;
+          if (isYear) continue;
+
+          if (match.index > lastIdx) {
+            tokens.push({ type: "text", value: finalStr.slice(lastIdx, match.index) });
+          }
+          const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+          const useCommas = raw.includes(",");
+          tokens.push({
+            type: "num",
+            target: numVal,
+            decimals,
+            useCommas
+          });
+          lastIdx = match.index + raw.length;
+        }
+
+        if (lastIdx < finalStr.length) {
+          tokens.push({ type: "text", value: finalStr.slice(lastIdx) });
+        }
+
+        if (!tokens.some((t) => t.type === "num")) {
+          el.textContent = finalStr;
+          return;
+        }
+
+        const duration = 850;
+        const startTime = performance.now();
+
+        function formatNum(val, decimals, useCommas) {
+          const fixed = val.toFixed(decimals);
+          if (!useCommas) return fixed;
+          const parts = fixed.split(".");
+          parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+          return parts.join(".");
+        }
+
+        function tick(now) {
+          const elapsed = now - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+
+          const rendered = tokens.map((t) => {
+            if (t.type === "text") return t.value;
+            const current = progress === 1 ? t.target : t.target * eased;
+            return formatNum(current, t.decimals, t.useCommas);
+          }).join("");
+
+          el.textContent = rendered;
+          if (progress < 1) {
+            requestAnimationFrame(tick);
+          }
+        }
+
+        requestAnimationFrame(tick);
+      });
+    }
+
+    // Smooth fade-in / fade-out animation when hiding or showing CSDI map layers
+    function animateLayerOpacity(layer, fromOpacity, toOpacity, duration = 340, onDone) {
+      if (typeof layer.setOpacity !== "function") {
+        if (onDone) onDone();
+        return;
+      }
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        layer.setOpacity(fromOpacity + (toOpacity - fromOpacity) * eased);
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else if (onDone) {
+          onDone();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function syncLayer(layer, shouldShow, checkbox) {
+      checkbox.checked = shouldShow;
+      const targetOpacity = layer.options && typeof layer.options.opacity === "number" ? layer.options.opacity : 1;
+
+      if (shouldShow && !map.hasLayer(layer)) {
+        if (typeof layer.setOpacity === "function") {
+          layer.setOpacity(0);
+          layer.addTo(map);
+          animateLayerOpacity(layer, 0, targetOpacity, 360);
+        } else {
+          layer.addTo(map);
+          const paneEl = map.getPane("overlayPane");
+          if (paneEl) {
+            paneEl.style.transition = "opacity 0.34s ease";
+            paneEl.style.opacity = "0.25";
+            requestAnimationFrame(() => {
+              paneEl.style.opacity = "1";
+            });
+          }
+        }
+      } else if (!shouldShow && map.hasLayer(layer)) {
+        if (typeof layer.setOpacity === "function") {
+          animateLayerOpacity(layer, targetOpacity, 0, 300, () => {
+            if (!checkbox.checked && map.hasLayer(layer)) {
+              map.removeLayer(layer);
+              layer.setOpacity(targetOpacity);
+            }
+          });
+        } else {
+          map.removeLayer(layer);
+        }
+      }
+    }
+
+    CHAPTERS.forEach((ch, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.ch = ch.id;
+      btn.textContent = ch[currentLang].tab;
+      btn.style.animationDelay = `${0.08 + index * 0.04}s`;
+      btn.addEventListener("click", () => renderChapter(ch.id));
+      navEl.appendChild(btn);
+    });
+
+    function renderChapter(idx, isLangRefresh = false) {
+      activeChapter = idx;
+      const ch = CHAPTERS[idx];
+      const localized = ch[currentLang];
+
+      // Update nav tabs & progress bar
+      document.querySelectorAll("[data-ch]").forEach((btn) => {
+        const isCurrent = Number(btn.dataset.ch) === idx;
+        btn.className = isCurrent
+          ? "px-3 py-1 rounded text-xs font-bold whitespace-nowrap bg-emerald-500 text-white transition"
+          : "px-3 py-1 rounded text-xs font-medium whitespace-nowrap text-teal-100/80 hover:text-white hover:bg-white/10 transition";
+      });
+      document.getElementById("progress-bar").style.width = `${((idx + 1) / CHAPTERS.length) * 100}%`;
+
+      // Render focused chapter card with staggered slide-up parts and count-up stats
+      const statsHtml = localized.stats.map((s) => `
+        <div class="rounded-lg bg-[#f4f7f6] border border-[#d5e2e0] p-2.5 text-center">
+          <div class="text-[10px] font-semibold uppercase text-slate-500">${s.label}</div>
+          <div class="stat-countup text-sm sm:text-base font-extrabold text-[#0b3b49] mt-0.5" data-final="${s.value}">${s.value}</div>
+        </div>
+      `).join("");
+
+      containerEl.innerHTML = `
+        <article class="rounded-xl bg-white border border-[#d5e2e0] shadow-sm p-5 slide-up-part">
+          <div class="slide-up-part" style="animation-delay: 0.04s;">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-teal-700 mb-1">${localized.badge}</div>
+            <h2 class="text-lg font-bold text-[#0b3b49] mb-3">${localized.title}</h2>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mb-3.5 slide-up-part" style="animation-delay: 0.10s;">${statsHtml}</div>
+          <div class="mb-3.5 px-3 py-2 rounded-lg bg-[#edf5f4] border border-[#c5deda] text-[11px] text-[#0b3b49] font-medium slide-up-part" style="animation-delay: 0.16s;">
+            ${localized.layerInsight}
+          </div>
+          <div class="slide-up-part" style="animation-delay: 0.22s;">
+            ${localized.html}
+          </div>
+        </article>
+      `;
+
+      // Trigger count-up animation for all numbers in the active chapter's stat cards
+      animateStatValues(containerEl);
+
+      document.getElementById("chapter-counter").textContent = `${idx + 1} / ${CHAPTERS.length}`;
+      document.getElementById("btn-prev").disabled = idx === 0;
+      document.getElementById("btn-next").disabled = idx === CHAPTERS.length - 1;
+
+      if (!isLangRefresh) {
+        // Apply chapter-specific CSDI WMS & analytical layers wisely with smooth transitions
+        syncLayer(wmsRoadNetwork, ch.layers.road, chkRoad);
+        syncLayer(wmsPopDensity, ch.layers.pop, chkPop);
+        syncLayer(wmsPedestrianStreets, ch.layers.ped, chkPed);
+        syncLayer(bufferGroup, ch.layers.buffers, chkBuffers);
+
+        // Highlight active corridor lines and softly dim background corridors
+        routeLines.forEach((item) => {
+          const isFocused = !ch.focusKey || item.focusKey === ch.focusKey;
+          item.line.setStyle({
+            weight: isFocused ? 4.8 : 2.5,
+            opacity: isFocused ? 0.95 : 0.25
+          });
+        });
+
+        // Apply translucent dimming effect to hotspot & station points
+        Object.entries(hotspotMarkers).forEach(([key, entry]) => {
+          const isFocused = !ch.focusKey || key === ch.focusKey;
+          entry.marker.setOpacity(isFocused ? 1.0 : 0.28);
+          entry.marker.setZIndexOffset(isFocused ? 500 : 0);
+        });
+
+        stationPointItems.forEach((item) => {
+          const isFocused = !ch.focusKey || item.focusKey === ch.focusKey;
+          item.marker.setOpacity(isFocused ? 1.0 : 0.28);
+        });
+
+        // Smooth map flyTo animation
+        map.flyTo(ch.center, ch.zoom, {
+          duration: 1.15,
+          easeLinearity: 0.22
+        });
+        if (ch.focusKey && hotspotMarkers[ch.focusKey]) {
+          setTimeout(() => {
+            if (map.hasLayer(corridorGroup)) hotspotMarkers[ch.focusKey].marker.openPopup();
+          }, 700);
+        } else {
+          map.closePopup();
+        }
+      }
+    }
+
+    document.getElementById("btn-prev").addEventListener("click", () => {
+      if (activeChapter > 0) renderChapter(activeChapter - 1);
+    });
+    document.getElementById("btn-next").addEventListener("click", () => {
+      if (activeChapter < CHAPTERS.length - 1) renderChapter(activeChapter + 1);
+    });
+
+    // Keyboard navigation (Left / Right arrows)
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" && activeChapter < CHAPTERS.length - 1) renderChapter(activeChapter + 1);
+      if (e.key === "ArrowLeft" && activeChapter > 0) renderChapter(activeChapter - 1);
+    });
+
+    // Smooth Collapsible CSDI Layers Panel
+    let layersOpen = true;
+    const btnLayers = document.getElementById("btn-layers");
+    const layerPanelWrap = document.getElementById("layer-panel-wrap");
+    btnLayers.addEventListener("click", () => {
+      layersOpen = !layersOpen;
+      const t = UI_STRINGS[currentLang];
+      layerPanelWrap.classList.toggle("is-collapsed", !layersOpen);
+      btnLayers.setAttribute("aria-expanded", String(layersOpen));
+      btnLayers.textContent = layersOpen ? t.layersOpenBtn : t.layersClosedBtn;
+    });
+
+    chkRoad.addEventListener("change", (e) => syncLayer(wmsRoadNetwork, e.target.checked, chkRoad));
+    chkPop.addEventListener("change", (e) => syncLayer(wmsPopDensity, e.target.checked, chkPop));
+    chkPed.addEventListener("change", (e) => syncLayer(wmsPedestrianStreets, e.target.checked, chkPed));
+    chkCorridors.addEventListener("change", (e) => syncLayer(corridorGroup, e.target.checked, chkCorridors));
+    chkBuffers.addEventListener("change", (e) => syncLayer(bufferGroup, e.target.checked, chkBuffers));
+
+    // Initialize docked left at 1/3 width
+    if (window.innerWidth >= 1024) {
+      storyPane.style.width = `${dockedWidthPct}%`;
+    }
+    renderChapter(0);
+    window.addEventListener("load", () => map.invalidateSize());
+    window.addEventListener("resize", () => {
+      if (!isFloating && !isStoryHidden && window.innerWidth >= 1024) {
+        storyPane.style.width = `${dockedWidthPct}%`;
+      } else if (!isFloating && !isStoryHidden) {
+        storyPane.style.width = "";
+      }
+      map.invalidateSize();
+    });
+  </script>
+</body>
+</html>
