@@ -1,1 +1,0 @@
-# CSDI_STC
